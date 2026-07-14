@@ -1,0 +1,113 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { DocumentRecord, HighlightRecord, HighlightSelector, OutlineItem } from "@/lib/types";
+import { HtmlReader } from "@/components/reader/HtmlReader";
+import { HighlightsPanel } from "@/components/reader/HighlightsPanel";
+
+const PdfReader = dynamic(() => import("@/components/reader/PdfReader").then((module) => module.PdfReader), {
+  ssr: false,
+  loading: () => <div className="reader-loading"><span className="spinner" /> Opening PDF…</div>,
+});
+
+export function ReaderWorkspace({ documentId }: { documentId: string }) {
+  const [document, setDocument] = useState<DocumentRecord | null>(null);
+  const [highlights, setHighlights] = useState<HighlightRecord[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [pdfPages, setPdfPages] = useState(0);
+  const [error, setError] = useState("");
+  const pdfScrollRef = useRef<((highlight: HighlightRecord) => void) | null>(null);
+
+  const refreshDocument = useCallback(async () => {
+    const response = await fetch(`/api/documents/${documentId}`, { cache: "no-store" });
+    if (!response.ok) { setError("Document not found."); return; }
+    setDocument(await response.json());
+  }, [documentId]);
+
+  const refreshHighlights = useCallback(async () => {
+    const response = await fetch(`/api/highlights?documentId=${documentId}`, { cache: "no-store" });
+    if (response.ok) setHighlights(await response.json());
+  }, [documentId]);
+
+  useEffect(() => { void Promise.all([refreshDocument(), refreshHighlights()]); }, [refreshDocument, refreshHighlights]);
+
+  const outline = useMemo<OutlineItem[]>(() => {
+    if (document?.type !== "pdf" || !pdfPages) return document?.outline || [];
+    return Array.from({ length: pdfPages }, (_, index) => ({ id: `pageContainer${index + 1}`, label: `Page ${index + 1}`, level: 1, pageNumber: index + 1 }));
+  }, [document, pdfPages]);
+
+  async function createHighlight(quotedText: string, selector: HighlightSelector) {
+    const response = await fetch("/api/highlights", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ documentId, quotedText, selector, thesis: "", thought: "", application: "", concepts: [] }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Highlight could not be saved.");
+    setHighlights((current) => [...current, result]);
+    setActiveId(result.id);
+    return result as HighlightRecord;
+  }
+
+  function activate(highlight: HighlightRecord) {
+    setActiveId(highlight.id);
+    if (document?.type === "pdf") pdfScrollRef.current?.(highlight);
+  }
+
+  if (error) return <main className="not-found"><h1>{error}</h1><Link href="/">Return to library</Link></main>;
+  if (!document) return <main className="reader-loading"><span className="spinner" /> Preparing reader…</main>;
+  if (document.status !== "ready" && document.status !== "ready_with_warnings") {
+    return <main className="not-found"><h1>{document.status === "failed" ? "Import failed" : "Still importing…"}</h1><p>{document.error}</p><Link href="/">Return to library</Link></main>;
+  }
+
+  return (
+    <main className="reader-page">
+      <div className="reader-titlebar">
+        <Link href="/" className="back-link">← Library</Link>
+        <div><h1>{document.title}</h1><p>{document.author || document.siteName || document.type?.toUpperCase()}</p></div>
+        <a href={document.sourceUrl} target="_blank" rel="noreferrer">Original ↗</a>
+      </div>
+      {document.warnings.length > 0 && <details className="warning-bar"><summary>Snapshot has {document.warnings.length} warning{document.warnings.length === 1 ? "" : "s"}</summary><ul>{document.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></details>}
+      <div className="reader-grid">
+        <aside className="outline-panel">
+          <p className="panel-label">CONTENTS</p>
+          <nav>
+            {outline.length ? outline.map((item) => (
+              <a key={item.id} href={`#${item.id}`} style={{ paddingLeft: `${12 + Math.max(0, item.level - 1) * 12}px` }}>{item.label}</a>
+            )) : <span className="panel-empty">No outline found</span>}
+          </nav>
+        </aside>
+        <section className="reading-stage">
+          {document.type === "html" ? (
+            <HtmlReader
+              document={document}
+              highlights={highlights}
+              activeId={activeId}
+              onActivate={(id) => setActiveId(id)}
+              onCreate={createHighlight}
+            />
+          ) : (
+            <PdfReader
+              document={document}
+              highlights={highlights}
+              activeId={activeId}
+              onActivate={(id) => setActiveId(id)}
+              onCreate={createHighlight}
+              onPageCount={setPdfPages}
+              registerScroll={(callback) => { pdfScrollRef.current = callback; }}
+            />
+          )}
+        </section>
+        <HighlightsPanel
+          highlights={highlights}
+          activeId={activeId}
+          onActivate={activate}
+          onChange={(updated) => setHighlights((items) => items.map((item) => item.id === updated.id ? updated : item))}
+          onDelete={(id) => { setHighlights((items) => items.filter((item) => item.id !== id)); setActiveId(null); }}
+        />
+      </div>
+    </main>
+  );
+}
