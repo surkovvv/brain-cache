@@ -11,6 +11,7 @@ export const config = {
   maxPdfBytes: numberFromEnv("MAX_PDF_BYTES", 100 * 1024 * 1024),
   maxHtmlBytes: numberFromEnv("MAX_HTML_BYTES", 10 * 1024 * 1024),
   maxAssetBytes: numberFromEnv("MAX_ASSET_BYTES", 25 * 1024 * 1024),
+  maxCardImageBytes: numberFromEnv("MAX_CARD_IMAGE_BYTES", 10 * 1024 * 1024),
   maxDocumentAssetsBytes: numberFromEnv("MAX_DOCUMENT_ASSETS_BYTES", 200 * 1024 * 1024),
   fetchTimeoutMs: numberFromEnv("FETCH_TIMEOUT_MS", 30_000),
   browserTimeoutMs: numberFromEnv("BROWSER_TIMEOUT_MS", 60_000),

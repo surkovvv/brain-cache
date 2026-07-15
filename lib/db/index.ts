@@ -4,6 +4,8 @@ import { DatabaseSync } from "node:sqlite";
 import { config } from "@/lib/config";
 import { migrations } from "@/lib/db/migrations";
 import type {
+  CardListItem,
+  CardRecord,
   ConceptDetail,
   ConceptRecord,
   DocumentRecord,
@@ -14,7 +16,11 @@ import type {
 
 type SqlRow = Record<string, unknown>;
 
-const globalForDb = globalThis as unknown as { knowledgeDb?: DatabaseSync };
+const globalForDb = globalThis as unknown as {
+  knowledgeDb?: DatabaseSync;
+  knowledgeDbSchemaVersion?: number;
+};
+const latestMigrationVersion = migrations.at(-1)?.version ?? 0;
 
 function migrate(database: DatabaseSync) {
   database.exec(`
@@ -47,8 +53,13 @@ export function getDb() {
     fs.mkdirSync(config.dataDir, { recursive: true });
     const database = new DatabaseSync(path.join(config.dataDir, "knowledge.sqlite"));
     database.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
-    migrate(database);
     globalForDb.knowledgeDb = database;
+  }
+  // Next.js keeps this connection across hot reloads. Re-check the schema when
+  // application code introduces a newer migration than the open connection saw.
+  if (globalForDb.knowledgeDbSchemaVersion !== latestMigrationVersion) {
+    migrate(globalForDb.knowledgeDb);
+    globalForDb.knowledgeDbSchemaVersion = latestMigrationVersion;
   }
   return globalForDb.knowledgeDb;
 }
@@ -171,6 +182,54 @@ export function listHighlights(documentId?: string): HighlightRecord[] {
     ? getDb().prepare("SELECT * FROM highlights WHERE document_id = ? ORDER BY created_at").all(documentId)
     : getDb().prepare("SELECT * FROM highlights ORDER BY created_at DESC").all();
   return (rows as SqlRow[]).map(mapHighlight);
+}
+
+export function mapCard(row: SqlRow): CardRecord {
+  const imageHash = row.image_blob_hash ? String(row.image_blob_hash) : null;
+  const imageRow = imageHash
+    ? getDb().prepare("SELECT mime_type, size FROM blobs WHERE hash = ?").get(imageHash) as SqlRow | undefined
+    : undefined;
+  return {
+    id: String(row.id),
+    documentId: String(row.document_id),
+    quotedText: String(row.quoted_text),
+    selector: parse(row.selector_json, {} as CardRecord["selector"]),
+    question: String(row.question),
+    answer: String(row.answer),
+    image: imageHash && imageRow ? {
+      hash: imageHash,
+      mimeType: String(imageRow.mime_type),
+      size: Number(imageRow.size),
+      filename: row.image_filename ? String(row.image_filename) : null,
+    } : null,
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
+}
+
+export function getCard(id: string): CardRecord | null {
+  const row = getDb().prepare("SELECT * FROM cards WHERE id = ?").get(id) as SqlRow | undefined;
+  return row ? mapCard(row) : null;
+}
+
+export function listCards(documentId?: string): CardListItem[] {
+  const where = documentId ? "WHERE c.document_id = ?" : "";
+  const rows = getDb().prepare(`
+    SELECT c.*, d.title AS document_title, d.type AS document_type, d.author AS document_author
+    FROM cards c JOIN documents d ON d.id = c.document_id
+    ${where}
+    ORDER BY c.updated_at DESC
+  `);
+  const results = (documentId ? rows.all(documentId) : rows.all()) as SqlRow[];
+  return results.map((row) => ({
+    ...mapCard(row),
+    document: {
+      id: String(row.document_id),
+      title: String(row.document_title),
+      type: row.document_type ? (String(row.document_type) as DocumentRecord["type"]) : null,
+      author: row.document_author ? String(row.document_author) : null,
+    },
+  }));
 }
 
 export function listConcepts(query = ""): ConceptRecord[] {

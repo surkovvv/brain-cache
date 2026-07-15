@@ -97,7 +97,7 @@ export function HighlightsPanel({ highlights, activeId, onActivate, onChange, on
       {active ? <HighlightEditor key={active.id} highlight={active} onChange={onChange} onDelete={onDelete} /> : highlights.length ? (
         <div className="highlight-list">{highlights.map((highlight, index) => <button key={highlight.id} onClick={() => onActivate(highlight)}><span>{String(index + 1).padStart(2, "0")}</span><q>{highlight.quotedText}</q>{highlight.concepts.length > 0 && <small>{highlight.concepts.map((item) => item.name).join(" · ")}</small>}</button>)}</div>
       ) : (
-        <div className="panel-empty notes-empty"><div>✦</div><p>Turn on <strong>Highlight</strong> (or press <strong>H</strong>), then select a passage.</p></div>
+        <div className="panel-empty notes-empty"><div>✦</div><p>Select a passage, then press <strong>Highlight</strong> or <strong>H</strong>.</p></div>
       )}
       {active && <button className="back-to-highlights" onClick={() => onActivate(active)}>Located in text ↑</button>}
     </aside>

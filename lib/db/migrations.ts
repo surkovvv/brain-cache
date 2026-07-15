@@ -83,4 +83,28 @@ export const migrations = [
       );
     `,
   },
+  {
+    version: 2,
+    sql: `
+      CREATE TABLE cards (
+        id TEXT PRIMARY KEY,
+        document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+        quoted_text TEXT NOT NULL,
+        selector_json TEXT NOT NULL,
+        question TEXT NOT NULL,
+        answer TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE INDEX cards_document_idx ON cards(document_id, created_at);
+    `,
+  },
+  {
+    version: 3,
+    sql: `
+      ALTER TABLE cards ADD COLUMN image_blob_hash TEXT REFERENCES blobs(hash);
+      ALTER TABLE cards ADD COLUMN image_filename TEXT;
+    `,
+  },
 ] as const;

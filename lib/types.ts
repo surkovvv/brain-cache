@@ -86,6 +86,29 @@ export interface HighlightRecord {
   updatedAt: string;
 }
 
+export interface CardRecord {
+  id: string;
+  documentId: string;
+  quotedText: string;
+  selector: HighlightSelector;
+  question: string;
+  answer: string;
+  image: CardImage | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CardImage {
+  hash: string;
+  mimeType: string;
+  size: number;
+  filename: string | null;
+}
+
+export interface CardListItem extends CardRecord {
+  document: Pick<DocumentRecord, "id" | "title" | "type" | "author">;
+}
+
 export interface ImportJobRecord {
   id: string;
   documentId: string;
