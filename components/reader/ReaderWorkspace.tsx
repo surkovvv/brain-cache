@@ -3,21 +3,25 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { DocumentRecord, HighlightRecord, HighlightSelector, OutlineItem } from "@/lib/types";
+import type { CardRecord, DocumentRecord, HighlightRecord, HighlightSelector, OutlineItem } from "@/lib/types";
 import { HtmlReader } from "@/components/reader/HtmlReader";
 import { HighlightsPanel } from "@/components/reader/HighlightsPanel";
+import { CardComposer, type CardAnchor } from "@/components/reader/CardComposer";
 
 const PdfReader = dynamic(() => import("@/components/reader/PdfReader").then((module) => module.PdfReader), {
   ssr: false,
   loading: () => <div className="reader-loading"><span className="spinner" /> Opening PDF…</div>,
 });
 
-export function ReaderWorkspace({ documentId }: { documentId: string }) {
+export function ReaderWorkspace({ documentId, cardId }: { documentId: string; cardId?: string }) {
   const [document, setDocument] = useState<DocumentRecord | null>(null);
   const [highlights, setHighlights] = useState<HighlightRecord[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [pdfPages, setPdfPages] = useState(0);
   const [error, setError] = useState("");
+  const [cardAnchor, setCardAnchor] = useState<CardAnchor | null>(null);
+  const [locatedCard, setLocatedCard] = useState<CardRecord | null>(null);
+  const [cardNotice, setCardNotice] = useState(false);
   const pdfScrollRef = useRef<((highlight: HighlightRecord) => void) | null>(null);
 
   const refreshDocument = useCallback(async () => {
@@ -32,6 +36,13 @@ export function ReaderWorkspace({ documentId }: { documentId: string }) {
   }, [documentId]);
 
   useEffect(() => { void Promise.all([refreshDocument(), refreshHighlights()]); }, [refreshDocument, refreshHighlights]);
+  useEffect(() => {
+    if (!cardId) return;
+    fetch(`/api/cards/${cardId}`, { cache: "no-store" })
+      .then((response) => response.ok ? response.json() : Promise.reject())
+      .then((card: CardRecord) => { if (card.documentId === documentId) setLocatedCard(card); })
+      .catch(() => undefined);
+  }, [cardId, documentId]);
 
   const outline = useMemo<OutlineItem[]>(() => {
     if (document?.type !== "pdf" || !pdfPages) return document?.outline || [];
@@ -87,6 +98,8 @@ export function ReaderWorkspace({ documentId }: { documentId: string }) {
               activeId={activeId}
               onActivate={(id) => setActiveId(id)}
               onCreate={createHighlight}
+              onCreateCard={(quotedText, selector) => setCardAnchor({ quotedText, selector })}
+              locatedCard={locatedCard}
             />
           ) : (
             <PdfReader
@@ -95,6 +108,8 @@ export function ReaderWorkspace({ documentId }: { documentId: string }) {
               activeId={activeId}
               onActivate={(id) => setActiveId(id)}
               onCreate={createHighlight}
+              onCreateCard={(quotedText, selector) => setCardAnchor({ quotedText, selector })}
+              locatedCard={locatedCard}
               onPageCount={setPdfPages}
               registerScroll={(callback) => { pdfScrollRef.current = callback; }}
             />
@@ -108,6 +123,18 @@ export function ReaderWorkspace({ documentId }: { documentId: string }) {
           onDelete={(id) => { setHighlights((items) => items.filter((item) => item.id !== id)); setActiveId(null); }}
         />
       </div>
+      {cardNotice && <div className="card-created-notice" role="status">Card created</div>}
+      {cardAnchor && <CardComposer
+        documentId={documentId}
+        anchor={cardAnchor}
+        onClose={() => setCardAnchor(null)}
+        onCreated={(card) => {
+          setLocatedCard(card);
+          setCardAnchor(null);
+          setCardNotice(true);
+          window.setTimeout(() => setCardNotice(false), 2200);
+        }}
+      />}
     </main>
   );
 }

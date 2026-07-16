@@ -40,3 +40,16 @@ export const updateHighlightSchema = z.object({
   application: z.string().max(50_000).optional(),
   concepts: z.array(z.string().trim().min(1).max(120)).max(30).optional(),
 });
+
+export const createCardSchema = z.object({
+  documentId: z.string().uuid(),
+  quotedText: z.string().min(1).max(20_000).refine((value) => value.trim().length > 0, "Card context cannot be blank"),
+  selector: selectorSchema,
+  question: z.string().trim().min(1).max(10_000),
+  answer: z.string().trim().min(1).max(20_000),
+});
+
+export const updateCardSchema = z.object({
+  question: z.string().trim().min(1).max(10_000).optional(),
+  answer: z.string().trim().min(1).max(20_000).optional(),
+});

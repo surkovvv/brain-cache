@@ -9,7 +9,8 @@ Margin is a local, single-user reading workspace for immutable PDF and web snaps
 - Extract public articles into a quiet reader view and archive their images locally.
 - Save text highlights with optional Thesis, My thought, Application, and Concepts fields.
 - Reuse a concept across documents and review all of its source contexts on one page.
-- Restore reading progress, notes, concepts, and highlights after restarting the app.
+- Select a passage, turn it into a highlight or a simple question/answer card with an optional image, and return from the card to its exact source context.
+- Restore reading progress, notes, concepts, highlights, and cards after restarting the app.
 
 Imported data lives in `./data` by default and is intentionally excluded from Git.
 
@@ -35,8 +36,9 @@ npm start
 
 ## Data and limits
 
-- `data/knowledge.sqlite` contains document metadata, progress, highlights, and concepts.
+- `data/knowledge.sqlite` contains document metadata, progress, highlights, concepts, and cards.
 - `data/blobs/` is a SHA-256-addressed store for PDFs, HTML snapshots, and images.
+- Card images use the same content-addressed blob store. Cards keep only the blob hash and metadata, so a future device sync can transfer card records first and fetch missing immutable blobs separately without duplicating identical files.
 - Re-importing a ready URL opens the existing immutable snapshot. Re-importing a failed URL retries it.
 - Defaults are 100 MiB per PDF, 10 MiB per HTML response, 25 MiB per asset, and 200 MiB of assets per document. Override them with the variables in `.env.example`.
 - Only public HTTP(S) URLs are accepted. Private network targets, authenticated pages, paywalls, scanned-PDF OCR, interactive embeds, and source refresh are intentionally unsupported in this MVP.
@@ -49,7 +51,7 @@ npm run typecheck
 npm run build
 ```
 
-The test suite covers URL security rules, HTML extraction and sanitization, selectors, SQLite persistence, reading progress, and cross-document concept aggregation. The application has also been smoke-tested with an arXiv paper and a static public essay in the local browser.
+The test suite covers URL security rules, HTML extraction and sanitization, selectors, SQLite persistence, reading progress, cards, and cross-document concept aggregation. The application has also been smoke-tested with an arXiv paper and a static public essay in the local browser.
 
 ## Architecture
 
@@ -65,6 +67,6 @@ The test suite covers URL security rules, HTML extraction and sanitization, sele
 
 After finishing a document or chapter, Margin should offer a short optional reflection rather than an automatic summary. The goal is to capture the reader's own synthesis: what mattered, what changed or became clearer, unresolved questions, possible applications, and whether they would return to the source. This should become a first-class, versioned object attached to a document or chapter—not a loose chat transcript.
 
-### Memory and Anki
+### Anki integration
 
-Margin should eventually help turn selected knowledge into recall practice. The first integration path is an explicit export of user-approved prompts/cards to Anki. A later alternative is an in-app spaced-repetition layer, but it should retain source provenance and avoid automatically turning every highlight into a card. The key design question is how to support recall and application, not merely definition memorization.
+Cards are stored locally in Margin with source provenance. The next integration path is an explicit export of user-approved cards to Anki, leaving scheduling and review history to Anki while Margin remains the source of card content.

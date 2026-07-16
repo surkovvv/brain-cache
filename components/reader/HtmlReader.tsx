@@ -1,7 +1,7 @@
 "use client";
 
 import { MouseEvent, useCallback, useEffect, useRef, useState } from "react";
-import type { DocumentRecord, HighlightRecord, HighlightSelector, HtmlSelector } from "@/lib/types";
+import type { CardRecord, DocumentRecord, HighlightRecord, HighlightSelector, HtmlSelector } from "@/lib/types";
 
 function textOffset(block: HTMLElement, node: Node, offset: number) {
   const range = document.createRange();
@@ -77,28 +77,31 @@ function applyFallbackHighlight(root: HTMLElement, selector: HtmlSelector, highl
   }
 }
 
-export function HtmlReader({ document: source, highlights, activeId, onActivate, onCreate }: {
+export function HtmlReader({ document: source, highlights, activeId, onActivate, onCreate, onCreateCard, locatedCard }: {
   document: DocumentRecord;
   highlights: HighlightRecord[];
   activeId: string | null;
   onActivate: (id: string) => void;
   onCreate: (text: string, selector: HighlightSelector) => Promise<HighlightRecord>;
+  onCreateCard: (text: string, selector: HighlightSelector) => void;
+  locatedCard: CardRecord | null;
 }) {
   const [html, setHtml] = useState("");
   const [fontSize, setFontSize] = useState(19);
-  const [highlightMode, setHighlightMode] = useState(false);
+  const [hasSelection, setHasSelection] = useState(false);
   const [saving, setSaving] = useState(false);
   const articleRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const progressTimer = useRef<number | null>(null);
   const savingSelection = useRef(false);
+  const pendingSelection = useRef<{ text: string; selector: HtmlSelector } | null>(null);
 
   useEffect(() => { fetch(`/api/documents/${source.id}/content`).then((response) => response.text()).then(setHtml); }, [source.id]);
 
   useEffect(() => {
     const style = document.createElement("style");
     style.dataset.marginHighlightStyles = "true";
-    style.textContent = "::highlight(saved-highlight){background:#f3d887;color:inherit}::highlight(active-highlight){background:#efaa78;color:inherit}";
+    style.textContent = "::highlight(saved-highlight){background:#f3d887;color:inherit}::highlight(active-highlight){background:#efaa78;color:inherit}::highlight(located-card){background:#c8ddd4;color:inherit;text-decoration:underline;text-decoration-color:#496c5a}";
     document.head.append(style);
     return () => style.remove();
   }, []);
@@ -110,6 +113,7 @@ export function HtmlReader({ document: source, highlights, activeId, onActivate,
     if (registry && typeof Highlight !== "undefined") {
       const saved = new Highlight();
       const active = new Highlight();
+      const card = new Highlight();
       for (const item of highlights) {
         if (item.selector.kind !== "html") continue;
         const range = rangeForSelector(article, item.selector);
@@ -117,8 +121,13 @@ export function HtmlReader({ document: source, highlights, activeId, onActivate,
       }
       registry.set("saved-highlight", saved);
       registry.set("active-highlight", active);
+      if (locatedCard?.selector.kind === "html") {
+        const range = rangeForSelector(article, locatedCard.selector);
+        if (range) card.add(range);
+      }
+      registry.set("located-card", card);
       article.dataset.highlightMode = "css";
-      return () => { registry.delete("saved-highlight"); registry.delete("active-highlight"); };
+      return () => { registry.delete("saved-highlight"); registry.delete("active-highlight"); registry.delete("located-card"); };
     }
     try {
       clearFallbackMarks(article);
@@ -130,7 +139,7 @@ export function HtmlReader({ document: source, highlights, activeId, onActivate,
       console.error("Could not render saved HTML highlights", error);
     }
     return () => clearFallbackMarks(article);
-  }, [html, highlights, activeId]);
+  }, [html, highlights, activeId, locatedCard]);
 
   useEffect(() => {
     if (!html || !source.progress?.locator.blockId) return;
@@ -142,6 +151,11 @@ export function HtmlReader({ document: source, highlights, activeId, onActivate,
     const item = highlights.find((highlight) => highlight.id === activeId);
     if (item?.selector.kind === "html") articleRef.current.querySelector(`[data-block-id="${CSS.escape(item.selector.startBlockId)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [activeId, highlights]);
+
+  useEffect(() => {
+    if (!locatedCard || locatedCard.selector.kind !== "html" || !articleRef.current) return;
+    articleRef.current.querySelector(`[data-block-id="${CSS.escape(locatedCard.selector.startBlockId)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [html, locatedCard]);
 
   const saveProgress = useCallback(() => {
     const container = scrollRef.current;
@@ -161,18 +175,18 @@ export function HtmlReader({ document: source, highlights, activeId, onActivate,
     progressTimer.current = window.setTimeout(saveProgress, 500);
   }
 
-  async function captureSelection() {
+  function readSelection() {
     const selection = window.getSelection();
     const article = articleRef.current;
-    if (!selection || selection.isCollapsed || !article || !selection.rangeCount || savingSelection.current) return;
+    if (!selection || selection.isCollapsed || !article || !selection.rangeCount) return null;
     const range = selection.getRangeAt(0);
-    if (!article.contains(range.commonAncestorContainer)) return;
+    if (!article.contains(range.commonAncestorContainer)) return null;
     const startElement = range.startContainer.nodeType === Node.ELEMENT_NODE ? range.startContainer as Element : range.startContainer.parentElement;
     const endElement = range.endContainer.nodeType === Node.ELEMENT_NODE ? range.endContainer as Element : range.endContainer.parentElement;
     const startBlock = startElement?.closest<HTMLElement>("[data-block-id]");
     const endBlock = endElement?.closest<HTMLElement>("[data-block-id]");
     const exact = range.toString();
-    if (!startBlock?.dataset.blockId || !endBlock?.dataset.blockId || !exact.trim()) return;
+    if (!startBlock?.dataset.blockId || !endBlock?.dataset.blockId || !exact.trim()) return null;
     const startOffset = textOffset(startBlock, range.startContainer, range.startOffset);
     const endOffset = textOffset(endBlock, range.endContainer, range.endOffset);
     const selector: HtmlSelector = {
@@ -181,13 +195,37 @@ export function HtmlReader({ document: source, highlights, activeId, onActivate,
       prefix: startBlock.textContent?.slice(Math.max(0, startOffset - 32), startOffset) || "",
       suffix: endBlock.textContent?.slice(endOffset, endOffset + 32) || "",
     };
+    return { text: selector.exact, selector };
+  }
+
+  function rememberSelection() {
+    const selected = readSelection();
+    if (!selected) return;
+    pendingSelection.current = selected;
+    setHasSelection(true);
+  }
+
+  function clearSelection() {
+    pendingSelection.current = null;
+    setHasSelection(false);
+    window.getSelection()?.removeAllRanges();
+  }
+
+  async function createHighlightFromSelection() {
+    const selected = pendingSelection.current || readSelection();
+    if (!selected || savingSelection.current) return;
     savingSelection.current = true;
     setSaving(true);
-    // Preview-like behavior: a completed drag becomes a persistent mark immediately.
-    selection.removeAllRanges();
-    try { await onCreate(selector.exact, selector); }
+    try { await onCreate(selected.text, selected.selector); clearSelection(); }
     catch (error) { console.error("Could not save highlight", error); }
     finally { savingSelection.current = false; setSaving(false); }
+  }
+
+  function createCardFromSelection() {
+    const selected = pendingSelection.current || readSelection();
+    if (!selected) return;
+    onCreateCard(selected.text, selected.selector);
+    clearSelection();
   }
 
   useEffect(() => {
@@ -195,18 +233,17 @@ export function HtmlReader({ document: source, highlights, activeId, onActivate,
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, [contenteditable='true']")) return;
       if (event.key === "Escape") {
-        setHighlightMode(false);
-        window.getSelection()?.removeAllRanges();
+        clearSelection();
         return;
       }
-      if (event.metaKey && event.shiftKey && event.key.toLowerCase() === "h") {
+      if (!event.metaKey && !event.ctrlKey && !event.altKey && event.shiftKey && event.code === "KeyC") {
         event.preventDefault();
-        void captureSelection();
+        createCardFromSelection();
         return;
       }
-      if (!event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === "h") {
+      if (!event.metaKey && !event.ctrlKey && !event.altKey && event.code === "KeyH") {
         event.preventDefault();
-        setHighlightMode((enabled) => !enabled);
+        void createHighlightFromSelection();
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -242,14 +279,14 @@ export function HtmlReader({ document: source, highlights, activeId, onActivate,
     <div className="html-reader" ref={scrollRef} onScroll={onScroll}>
       <div className="reader-tools">
         <span>Reader mode</span>
-        <div>{saving && <span className="auto-highlight-status">Highlighting…</span>}<button className={highlightMode ? "highlight-mode-control active" : "highlight-mode-control"} aria-pressed={highlightMode} title="Toggle highlight mode (H)" onClick={() => setHighlightMode((enabled) => !enabled)}>⌁ Highlight</button><button aria-label="Decrease text size" onClick={() => setFontSize((size) => Math.max(15, size - 1))}>A−</button><button aria-label="Increase text size" onClick={() => setFontSize((size) => Math.min(26, size + 1))}>A+</button></div>
+        <div>{saving && <span className="auto-highlight-status">Highlighting…</span>}<button className="highlight-mode-control" disabled={!hasSelection || saving} title="Highlight selection (H)" onMouseDown={(event) => event.preventDefault()} onClick={() => void createHighlightFromSelection()}>⌁ Highlight</button><button className="card-selection-control" disabled={!hasSelection} title="Create card from selection (Shift+C)" onMouseDown={(event) => event.preventDefault()} onClick={createCardFromSelection}>＋ Card <kbd>⇧C</kbd></button><button aria-label="Decrease text size" onClick={() => setFontSize((size) => Math.max(15, size - 1))}>A−</button><button aria-label="Increase text size" onClick={() => setFontSize((size) => Math.min(26, size + 1))}>A+</button></div>
       </div>
       {!html ? <div className="reader-loading"><span className="spinner" /> Loading snapshot…</div> : (
         <article
           ref={articleRef}
           className="article-content"
           style={{ fontSize }}
-          onMouseUp={() => { if (highlightMode) void captureSelection(); }}
+          onMouseUp={rememberSelection}
           onClick={activateFromPoint}
           dangerouslySetInnerHTML={{ __html: html }}
         />

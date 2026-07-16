@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createHighlightSchema, selectorSchema } from "@/lib/validation";
+import { createCardSchema, createHighlightSchema, selectorSchema } from "@/lib/validation";
 
 describe("annotation selectors", () => {
   it("accepts HTML quote selectors", () => {
@@ -13,5 +13,12 @@ describe("annotation selectors", () => {
     const parsed = selectorSchema.parse({ kind: "pdf", pageNumber: 2, boundingRect: rect, rects: [rect], exact: "paper quote" });
     expect(parsed.kind === "pdf" && parsed.pageNumber).toBe(2);
     expect(() => createHighlightSchema.parse({ documentId: crypto.randomUUID(), quotedText: "   ", selector: { kind: "html", startBlockId: "x", startOffset: 0, endBlockId: "x", endOffset: 3, exact: "   ", prefix: "", suffix: "" } })).toThrow();
+  });
+
+  it("requires a question and answer while preserving source context", () => {
+    const selector = { kind: "html" as const, startBlockId: "block-1", startOffset: 0, endBlockId: "block-1", endOffset: 12, exact: "source quote", prefix: "", suffix: "" };
+    const card = createCardSchema.parse({ documentId: crypto.randomUUID(), quotedText: "source quote", selector, question: "Why?", answer: "Because." });
+    expect(card.answer).toBe("Because.");
+    expect(() => createCardSchema.parse({ ...card, question: " " })).toThrow();
   });
 });

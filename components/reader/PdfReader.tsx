@@ -1,24 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   PdfHighlighter,
   PdfLoader,
   TextHighlight,
   useHighlightContainerContext,
-  usePdfHighlighterContext,
 } from "react-pdf-highlighter-extended";
 import type {
   Highlight as ExtendedHighlight,
   PdfHighlighterUtils,
+  PdfSelection,
   PdfScaleValue,
   Scaled,
 } from "react-pdf-highlighter-extended";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import type { DocumentRecord, HighlightRecord, HighlightSelector, PdfRect, PdfSelector } from "@/lib/types";
+import type { CardRecord, DocumentRecord, HighlightRecord, HighlightSelector, PdfRect, PdfSelector } from "@/lib/types";
 
 interface ViewerHighlight extends ExtendedHighlight {
   dbId: string;
+  anchorKind: "highlight" | "card";
   content: { text: string };
 }
 
@@ -29,114 +30,132 @@ function LoadedPdf({ pdfDocument, children, onPageCount }: { pdfDocument: PDFDoc
 
 function SavedHighlight({ activeId, onActivate }: { activeId: string | null; onActivate: (id: string) => void }) {
   const { highlight, isScrolledTo } = useHighlightContainerContext<ViewerHighlight>();
+  const isCard = highlight.anchorKind === "card";
   return (
     <TextHighlight
       highlight={highlight}
       isScrolledTo={isScrolledTo || highlight.dbId === activeId}
-      onClick={() => onActivate(highlight.dbId)}
-      style={{ background: highlight.dbId === activeId ? "#efaa78" : "#f3d887" }}
+      onClick={() => { if (!isCard) onActivate(highlight.dbId); }}
+      style={{ background: isCard ? "#c8ddd4" : highlight.dbId === activeId ? "#efaa78" : "#f3d887" }}
     />
   );
-}
-
-function SelectionAction({ onCreate, savingLock, onComplete }: { onCreate: (text: string, selector: HighlightSelector) => Promise<HighlightRecord>; savingLock: MutableRefObject<boolean>; onComplete: () => void }) {
-  const { getCurrentSelection, removeGhostHighlight, setTip } = usePdfHighlighterContext();
-  useEffect(() => {
-    const timer = window.setTimeout(async () => {
-      if (savingLock.current) return;
-      const selection = getCurrentSelection();
-      const selectedText = selection?.content.text;
-      if (!selection || !selectedText?.trim()) return;
-      savingLock.current = true;
-      try {
-        const ghost = selection.makeGhostHighlight();
-        const pageNumber = ghost.position.boundingRect.pageNumber;
-        const selector: PdfSelector = {
-          kind: "pdf",
-          pageNumber,
-          boundingRect: ghost.position.boundingRect,
-          rects: ghost.position.rects,
-          exact: selectedText,
-        };
-        await onCreate(selectedText, selector);
-        removeGhostHighlight();
-        setTip(null);
-        window.getSelection()?.removeAllRanges();
-        onComplete();
-      } finally { savingLock.current = false; }
-    }, 80);
-    return () => window.clearTimeout(timer);
-  }, [getCurrentSelection, onComplete, onCreate, removeGhostHighlight, savingLock, setTip]);
-  return <span className="pdf-auto-highlight-status">Highlighting…</span>;
 }
 
 function toScaled(rect: PdfRect, pageNumber: number): Scaled {
   return { ...rect, pageNumber: rect.pageNumber || pageNumber };
 }
 
-export function PdfReader({ document: source, highlights, activeId, onActivate, onCreate, onPageCount, registerScroll }: {
+export function PdfReader({ document: source, highlights, activeId, onActivate, onCreate, onCreateCard, locatedCard, onPageCount, registerScroll }: {
   document: DocumentRecord;
   highlights: HighlightRecord[];
   activeId: string | null;
   onActivate: (id: string) => void;
   onCreate: (text: string, selector: HighlightSelector) => Promise<HighlightRecord>;
+  onCreateCard: (text: string, selector: HighlightSelector) => void;
+  locatedCard: CardRecord | null;
   onPageCount: (count: number) => void;
   registerScroll: (callback: (highlight: HighlightRecord) => void) => void;
 }) {
   const [scale, setScale] = useState<PdfScaleValue>("page-width");
-  const [highlightMode, setHighlightMode] = useState(false);
+  const [hasSelection, setHasSelection] = useState(false);
+  const [saving, setSaving] = useState(false);
   const highlighterUtils = useRef<PdfHighlighterUtils | null>(null);
   const scrollContainer = useRef<HTMLElement | null>(null);
   const progressTimer = useRef<number | null>(null);
   const savingSelection = useRef(false);
-  const oneShotHighlight = useRef(false);
+  const pendingSelection = useRef<PdfSelection | null>(null);
 
-  const finishAutoHighlight = useCallback(() => {
-    if (oneShotHighlight.current) {
-      oneShotHighlight.current = false;
-      setHighlightMode(false);
-    }
-  }, []);
+  function selectorFromSelection(selection: PdfSelection) {
+    const text = selection.content.text;
+    if (!text?.trim()) return null;
+    const pageNumber = selection.position.boundingRect.pageNumber;
+    const selector: PdfSelector = {
+      kind: "pdf",
+      pageNumber,
+      boundingRect: selection.position.boundingRect,
+      rects: selection.position.rects,
+      exact: text,
+    };
+    return { text, selector };
+  }
+
+  function clearSelection() {
+    pendingSelection.current = null;
+    setHasSelection(false);
+    highlighterUtils.current?.setTip(null);
+    window.getSelection()?.removeAllRanges();
+  }
+
+  async function createHighlightFromSelection() {
+    const selected = pendingSelection.current && selectorFromSelection(pendingSelection.current);
+    if (!selected || savingSelection.current) return;
+    savingSelection.current = true;
+    setSaving(true);
+    try { await onCreate(selected.text, selected.selector); clearSelection(); }
+    catch (error) { console.error("Could not save highlight", error); }
+    finally { savingSelection.current = false; setSaving(false); }
+  }
+
+  function createCardFromSelection() {
+    const selected = pendingSelection.current && selectorFromSelection(pendingSelection.current);
+    if (!selected) return;
+    onCreateCard(selected.text, selected.selector);
+    clearSelection();
+  }
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, [contenteditable='true']")) return;
       if (event.key === "Escape") {
-        oneShotHighlight.current = false;
-        setHighlightMode(false);
-        window.getSelection()?.removeAllRanges();
+        clearSelection();
         return;
       }
-      if (event.metaKey && event.shiftKey && event.key.toLowerCase() === "h") {
+      if (!event.metaKey && !event.ctrlKey && !event.altKey && event.shiftKey && event.code === "KeyC") {
         event.preventDefault();
-        oneShotHighlight.current = true;
-        setHighlightMode(true);
+        createCardFromSelection();
         return;
       }
-      if (!event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === "h") {
+      if (!event.metaKey && !event.ctrlKey && !event.altKey && event.code === "KeyH") {
         event.preventDefault();
-        oneShotHighlight.current = false;
-        setHighlightMode((enabled) => !enabled);
+        void createHighlightFromSelection();
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const viewerHighlights = useMemo<ViewerHighlight[]>(() => highlights.filter((item) => item.selector.kind === "pdf").map((item) => {
-    const selector = item.selector as PdfSelector;
-    return {
-      id: item.id,
-      dbId: item.id,
-      type: "text",
-      content: { text: item.quotedText },
-      position: {
-        boundingRect: toScaled(selector.boundingRect, selector.pageNumber),
-        rects: selector.rects.map((rect) => toScaled(rect, selector.pageNumber)),
-      },
-    };
-  }), [highlights]);
+  const viewerHighlights = useMemo<ViewerHighlight[]>(() => {
+    const items: ViewerHighlight[] = highlights.filter((item) => item.selector.kind === "pdf").map((item) => {
+      const selector = item.selector as PdfSelector;
+      return {
+        id: item.id,
+        dbId: item.id,
+        anchorKind: "highlight" as const,
+        type: "text" as const,
+        content: { text: item.quotedText },
+        position: {
+          boundingRect: toScaled(selector.boundingRect, selector.pageNumber),
+          rects: selector.rects.map((rect) => toScaled(rect, selector.pageNumber)),
+        },
+      };
+    });
+    if (locatedCard?.selector.kind === "pdf") {
+      const selector = locatedCard.selector;
+      items.push({
+        id: `card-${locatedCard.id}`,
+        dbId: `card-${locatedCard.id}`,
+        anchorKind: "card",
+        type: "text",
+        content: { text: locatedCard.quotedText },
+        position: {
+          boundingRect: toScaled(selector.boundingRect, selector.pageNumber),
+          rects: selector.rects.map((rect) => toScaled(rect, selector.pageNumber)),
+        },
+      });
+    }
+    return items;
+  }, [highlights, locatedCard]);
 
   useEffect(() => {
     registerScroll((item) => {
@@ -150,6 +169,12 @@ export function PdfReader({ document: source, highlights, activeId, onActivate, 
     const selected = viewerHighlights.find((item) => item.dbId === activeId);
     if (selected) highlighterUtils.current?.scrollToHighlight(selected);
   }, [activeId, viewerHighlights]);
+
+  useEffect(() => {
+    if (!locatedCard || locatedCard.selector.kind !== "pdf") return;
+    const selected = viewerHighlights.find((item) => item.dbId === `card-${locatedCard.id}`);
+    if (selected) window.setTimeout(() => highlighterUtils.current?.scrollToHighlight(selected), 120);
+  }, [locatedCard, viewerHighlights]);
 
   function savePdfProgress() {
     if (progressTimer.current) window.clearTimeout(progressTimer.current);
@@ -176,7 +201,7 @@ export function PdfReader({ document: source, highlights, activeId, onActivate, 
     <div className="pdf-reader-shell">
       <div className="reader-tools pdf-tools">
         <span>Faithful PDF</span>
-        <div><button className={highlightMode ? "highlight-mode-control active" : "highlight-mode-control"} aria-pressed={highlightMode} title="Toggle highlight mode (H)" onClick={() => { oneShotHighlight.current = false; setHighlightMode((enabled) => !enabled); }}>⌁ Highlight</button><button onClick={() => setScale(.9)}>−</button><button onClick={() => setScale("page-width")}>Fit</button><button onClick={() => setScale(1.35)}>+</button></div>
+        <div>{saving && <span className="pdf-auto-highlight-status">Highlighting…</span>}<button className="highlight-mode-control" disabled={!hasSelection || saving} title="Highlight selection (H)" onMouseDown={(event) => event.preventDefault()} onClick={() => void createHighlightFromSelection()}>⌁ Highlight</button><button className="card-selection-control" disabled={!hasSelection} title="Create card from selection (Shift+C)" onMouseDown={(event) => event.preventDefault()} onClick={createCardFromSelection}>＋ Card <kbd>⇧C</kbd></button><button onClick={() => setScale(.9)}>−</button><button onClick={() => setScale("page-width")}>Fit</button><button onClick={() => setScale(1.35)}>+</button></div>
       </div>
       <div className="pdf-reader-host">
         <PdfLoader
@@ -192,6 +217,7 @@ export function PdfReader({ document: source, highlights, activeId, onActivate, 
                 pdfScaleValue={scale}
                 enableAreaSelection={() => false}
                 highlights={viewerHighlights}
+                onSelection={(selection) => { pendingSelection.current = selection; setHasSelection(Boolean(selection.content.text?.trim())); }}
                 onScrollAway={savePdfProgress}
                 utilsRef={(utils) => {
                   highlighterUtils.current = utils;
@@ -202,9 +228,8 @@ export function PdfReader({ document: source, highlights, activeId, onActivate, 
                     scrollContainer.current?.addEventListener("scroll", savePdfProgress, { passive: true });
                   }
                   const page = Number(source.progress?.locator.pageNumber || 1);
-                  if (page > 1) window.setTimeout(() => utils.getViewer()?.scrollPageIntoView({ pageNumber: page }), 350);
+                  if (page > 1 && !locatedCard) window.setTimeout(() => utils.getViewer()?.scrollPageIntoView({ pageNumber: page }), 350);
                 }}
-                selectionTip={highlightMode ? <SelectionAction onCreate={onCreate} savingLock={savingSelection} onComplete={finishAutoHighlight} /> : null}
               >
                 <SavedHighlight activeId={activeId} onActivate={onActivate} />
               </PdfHighlighter>
