@@ -15,4 +15,5 @@ export const config = {
   maxDocumentAssetsBytes: numberFromEnv("MAX_DOCUMENT_ASSETS_BYTES", 200 * 1024 * 1024),
   fetchTimeoutMs: numberFromEnv("FETCH_TIMEOUT_MS", 30_000),
   browserTimeoutMs: numberFromEnv("BROWSER_TIMEOUT_MS", 60_000),
+  ankiConnectKey: process.env.ANKI_CONNECT_KEY?.trim() || null,
 };

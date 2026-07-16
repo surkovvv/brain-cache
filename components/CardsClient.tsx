@@ -83,6 +83,10 @@ function CardItem({ card, onDelete, onChange }: { card: CardListItem; onDelete: 
 export function CardsClient() {
   const [cards, setCards] = useState<CardListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [exportError, setExportError] = useState("");
+  const [syncNotice, setSyncNotice] = useState("");
   const refresh = useCallback(async () => {
     const response = await fetch("/api/cards", { cache: "no-store" });
     if (response.ok) setCards(await response.json());
@@ -90,11 +94,72 @@ export function CardsClient() {
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
 
+  async function syncToAnki() {
+    setSyncing(true);
+    setExportError("");
+    setSyncNotice("");
+    try {
+      const response = await fetch("/api/cards/sync", { method: "POST" });
+      const result = await response.json().catch(() => ({ error: `Anki sync failed (HTTP ${response.status}).` }));
+      if (!response.ok) throw new Error(result.error || "Anki sync failed.");
+      setSyncNotice(
+        `${result.created} created, ${result.updated} updated across ${result.decks.length} source ${result.decks.length === 1 ? "deck" : "decks"}.`,
+      );
+    } catch (cause) {
+      setExportError(cause instanceof Error ? cause.message : "Anki sync failed.");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  async function exportToAnki() {
+    setExporting(true);
+    setExportError("");
+    setSyncNotice("");
+    try {
+      const response = await fetch("/api/cards/export");
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({ error: `Export failed (HTTP ${response.status}).` }));
+        throw new Error(result.error || "Export failed.");
+      }
+      const blob = await response.blob();
+      const disposition = response.headers.get("Content-Disposition") || "";
+      const filename = disposition.match(/filename="([^"]+)"/)?.[1] || "margin-cards.apkg";
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (cause) {
+      setExportError(cause instanceof Error ? cause.message : "Export failed.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <main className="cards-page">
-      <p className="eyebrow">ACTIVE RECALL</p>
-      <h1>Cards</h1>
-      <p className="page-intro">Questions you made while reading, still connected to their original context.</p>
+      <div className="cards-page-header">
+        <div>
+          <p className="eyebrow">ACTIVE RECALL</p>
+          <h1>Cards</h1>
+          <p className="page-intro">Questions you made while reading, still connected to their original context.</p>
+        </div>
+        <div className="cards-export-actions">
+          <button className="button button-primary" disabled={loading || !cards.length || exporting || syncing} onClick={() => void syncToAnki()}>
+            {syncing ? "Sending…" : "Send to Anki"}
+          </button>
+          <button className="button button-secondary" disabled={loading || !cards.length || exporting || syncing} onClick={() => void exportToAnki()}>
+            {exporting ? "Building…" : "Download .apkg"}
+          </button>
+          <small>AnkiConnect is required for direct sending.</small>
+        </div>
+      </div>
+      {exportError && <p className="form-error cards-export-error" role="alert">{exportError}</p>}
+      {syncNotice && <p className="cards-sync-notice" role="status">{syncNotice}</p>}
       {loading ? <div className="empty-state"><span className="spinner" /> Loading cards…</div> : cards.length ? (
         <div className="memory-card-grid">{cards.map((card) => <CardItem
           key={card.id}
