@@ -190,6 +190,12 @@ button { color: inherit; }
 .card-created-notice { position: fixed; right: 26px; bottom: 26px; z-index: 90; padding: 12px 17px; background: var(--green); color: white; box-shadow: 0 10px 30px rgba(20, 50, 35, .2); font-size: 12px; }
 
 .cards-page h1 { font-size: 64px; }
+.cards-page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 36px; }
+.cards-page-header > div { min-width: 0; }
+.cards-export-actions { flex: none; display: grid; grid-template-columns: repeat(2, auto); gap: 8px; margin-bottom: 2px; }
+.cards-export-actions small { grid-column: 1 / -1; color: var(--muted); font-size: 9px; text-align: right; }
+.cards-export-error { margin-top: 24px; }
+.cards-sync-notice { margin: 24px 0 0; color: var(--green); font-size: 12px; font-weight: 700; }
 .memory-card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 55px; }
 .memory-card { padding: 24px; border: 1px solid var(--line); background: var(--white); }
 .memory-card-source { display: flex; align-items: center; gap: 9px; padding-bottom: 16px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 10px; }
@@ -230,6 +236,9 @@ button { color: inherit; }
 }
 
 @media (max-width: 720px) {
+  .cards-page-header { align-items: flex-start; flex-direction: column; }
+  .cards-export-actions { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cards-export-actions small { text-align: left; }
   .memory-card-grid { grid-template-columns: 1fr; }
   .cards-page { padding-left: 22px; padding-right: 22px; }
 }

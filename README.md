@@ -69,4 +69,4 @@ After finishing a document or chapter, Margin should offer a short optional refl
 
 ### Anki integration
 
-Cards are stored locally in Margin with source provenance. The next integration path is an explicit export of user-approved cards to Anki, leaving scheduling and review history to Anki while Margin remains the source of card content.
+Cards are stored locally in Margin with source provenance. Each source becomes an Anki deck named after the source title. The Cards page can send cards directly to a running Anki Desktop through the AnkiConnect add-on (code `2055492159`), creating new notes and updating existing ones before opening Anki's deck browser. It can also download a backup Anki deck package (`.apkg`) with the same per-source decks, images, source context, and stable note identifiers. An optional AnkiConnect API key can be supplied through `ANKI_CONNECT_KEY`.
