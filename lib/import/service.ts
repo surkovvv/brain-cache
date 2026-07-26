@@ -3,6 +3,7 @@ import { config } from "@/lib/config";
 import { getDb, getDocument, listResumableImports, transaction } from "@/lib/db";
 import { renderPublicPage } from "@/lib/import/browser";
 import { extractHtmlDocument } from "@/lib/import/html";
+import { extractPdfDocument } from "@/lib/import/pdf";
 import { fetchWithLimits, normalizeUrl } from "@/lib/import/security";
 import { putBlob } from "@/lib/storage";
 
@@ -13,6 +14,26 @@ function titleFromUrl(sourceUrl: string) {
   const url = new URL(sourceUrl);
   const filename = decodeURIComponent(path.basename(url.pathname));
   return filename.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ") || url.hostname;
+}
+
+function safePdfFilename(value: string) {
+  const basename = path.basename(value || "document.pdf").replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  return (basename || "document.pdf").slice(0, 255);
+}
+
+function titleFromFilename(filename: string) {
+  return filename.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ").trim() || "Local PDF";
+}
+
+export function validateLocalPdf(filename: string, data: Uint8Array) {
+  if (!data.byteLength) throw new Error("PDF is empty.");
+  if (data.byteLength > config.maxPdfBytes) {
+    throw new Error(`PDF exceeds the ${Math.round(config.maxPdfBytes / 1024 / 1024)} MiB limit.`);
+  }
+  if (new TextDecoder("ascii").decode(data.slice(0, 5)) !== "%PDF-") {
+    throw new Error("Choose a valid PDF file.");
+  }
+  return safePdfFilename(filename);
 }
 
 function updateFailure(jobId: string, documentId: string, error: unknown) {
@@ -44,13 +65,18 @@ async function processImport(jobId: string, documentId: string, sourceUrl: strin
     if (isPdf && fetched) {
       if (fetched.data.byteLength > config.maxPdfBytes) throw new Error("PDF exceeds the configured size limit.");
       const raw = putBlob(fetched.data, "application/pdf");
+      const extracted = await extractPdfDocument(fetched.data);
       const now = new Date().toISOString();
       transaction((db) => {
         db.prepare(`
-          UPDATE documents SET type = 'pdf', status = 'ready', title = ?, canonical_url = ?,
-            raw_blob_hash = ?, content_blob_hash = ?, metadata_json = ?, warnings_json = '[]', error = NULL, updated_at = ?
+          UPDATE documents SET type = 'pdf', status = 'ready', title = ?, author = ?, canonical_url = ?,
+            raw_blob_hash = ?, content_blob_hash = ?, outline_json = ?, metadata_json = ?,
+            warnings_json = '[]', error = NULL, updated_at = ?
           WHERE id = ?
-        `).run(titleFromUrl(fetched.url), fetched.url, raw.hash, raw.hash, JSON.stringify({ size: raw.size }), now, documentId);
+        `).run(
+          extracted.title || titleFromUrl(fetched.url), extracted.author, fetched.url, raw.hash, raw.hash,
+          JSON.stringify(extracted.outline), JSON.stringify({ size: raw.size, ...extracted.metadata }), now, documentId,
+        );
         db.prepare("UPDATE import_jobs SET status = 'ready', error = NULL, updated_at = ? WHERE id = ?").run(now, jobId);
       });
       return;
@@ -145,4 +171,72 @@ export function createImport(sourceUrl: string) {
   });
   scheduleImport(importId, documentId, normalized);
   return { documentId, importId, existing: false };
+}
+
+export async function createLocalPdfImport(filename: string, data: Uint8Array) {
+  const safeFilename = validateLocalPdf(filename, data);
+  const raw = putBlob(data, "application/pdf");
+  const normalized = `local-pdf://sha256/${raw.hash}`;
+  const sourceUrl = `${normalized}/${encodeURIComponent(safeFilename)}`;
+  const existing = getDb().prepare("SELECT id, status FROM documents WHERE normalized_url = ?").get(normalized) as
+    | { id: string; status: string }
+    | undefined;
+  if (existing && existing.status !== "failed") {
+    const job = getDb().prepare("SELECT id FROM import_jobs WHERE document_id = ? ORDER BY created_at DESC LIMIT 1").get(existing.id) as
+      | { id: string }
+      | undefined;
+    return { documentId: existing.id, importId: job?.id || null, existing: true };
+  }
+
+  const documentId = existing?.id || crypto.randomUUID();
+  const importId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  transaction((db) => {
+    if (existing) {
+      db.prepare(`
+        UPDATE documents SET source_url = ?, normalized_url = ?, type = 'pdf', status = 'importing',
+          title = ?, author = NULL, site_name = 'Local PDF', canonical_url = NULL,
+          raw_blob_hash = ?, content_blob_hash = ?, outline_json = '[]', metadata_json = '{}',
+          warnings_json = '[]', error = NULL, updated_at = ?
+        WHERE id = ?
+      `).run(sourceUrl, normalized, titleFromFilename(safeFilename), raw.hash, raw.hash, now, documentId);
+    } else {
+      db.prepare(`
+        INSERT INTO documents(
+          id, source_url, normalized_url, type, status, title, site_name,
+          raw_blob_hash, content_blob_hash, created_at, updated_at
+        )
+        VALUES (?, ?, ?, 'pdf', 'importing', ?, 'Local PDF', ?, ?, ?, ?)
+      `).run(documentId, sourceUrl, normalized, titleFromFilename(safeFilename), raw.hash, raw.hash, now, now);
+    }
+    db.prepare(`
+      INSERT INTO import_jobs(id, document_id, status, error, created_at, updated_at)
+      VALUES (?, ?, 'importing', NULL, ?, ?)
+    `).run(importId, documentId, now, now);
+  });
+
+  try {
+    const extracted = await extractPdfDocument(data);
+    const completedAt = new Date().toISOString();
+    transaction((db) => {
+      db.prepare(`
+        UPDATE documents SET status = 'ready', title = ?, author = ?, outline_json = ?, metadata_json = ?,
+          warnings_json = '[]', error = NULL, updated_at = ?
+        WHERE id = ?
+      `).run(
+        extracted.title || titleFromFilename(safeFilename),
+        extracted.author,
+        JSON.stringify(extracted.outline),
+        JSON.stringify({ size: raw.size, fileName: safeFilename, source: "local", ...extracted.metadata }),
+        completedAt,
+        documentId,
+      );
+      db.prepare("UPDATE import_jobs SET status = 'ready', error = NULL, updated_at = ? WHERE id = ?")
+        .run(completedAt, importId);
+    });
+    return { documentId, importId, existing: false };
+  } catch (error) {
+    updateFailure(importId, documentId, error);
+    throw error;
+  }
 }
