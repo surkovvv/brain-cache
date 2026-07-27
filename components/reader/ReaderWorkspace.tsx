@@ -23,6 +23,7 @@ export function ReaderWorkspace({ documentId, cardId }: { documentId: string; ca
   const [locatedCard, setLocatedCard] = useState<CardRecord | null>(null);
   const [cardNotice, setCardNotice] = useState(false);
   const pdfScrollRef = useRef<((highlight: HighlightRecord) => void) | null>(null);
+  const pdfPageScrollRef = useRef<((pageNumber: number) => void) | null>(null);
 
   const refreshDocument = useCallback(async () => {
     const response = await fetch(`/api/documents/${documentId}`, { cache: "no-store" });
@@ -46,6 +47,7 @@ export function ReaderWorkspace({ documentId, cardId }: { documentId: string; ca
 
   const outline = useMemo<OutlineItem[]>(() => {
     if (document?.type !== "pdf" || !pdfPages) return document?.outline || [];
+    if (document.outline.length) return document.outline;
     return Array.from({ length: pdfPages }, (_, index) => ({ id: `pageContainer${index + 1}`, label: `Page ${index + 1}`, level: 1, pageNumber: index + 1 }));
   }, [document, pdfPages]);
 
@@ -86,7 +88,17 @@ export function ReaderWorkspace({ documentId, cardId }: { documentId: string; ca
           <p className="panel-label">CONTENTS</p>
           <nav>
             {outline.length ? outline.map((item) => (
-              <a key={item.id} href={`#${item.id}`} style={{ paddingLeft: `${12 + Math.max(0, item.level - 1) * 12}px` }}>{item.label}</a>
+              <a
+                key={item.id}
+                href={`#${item.pageNumber ? `pageContainer${item.pageNumber}` : item.id}`}
+                style={{ paddingLeft: `${12 + Math.max(0, item.level - 1) * 12}px` }}
+                onClick={(event) => {
+                  if (document.type !== "pdf" || !item.pageNumber || !pdfPageScrollRef.current) return;
+                  event.preventDefault();
+                  pdfPageScrollRef.current(item.pageNumber);
+                  window.history.replaceState(null, "", `#pageContainer${item.pageNumber}`);
+                }}
+              >{item.label}</a>
             )) : <span className="panel-empty">No outline found</span>}
           </nav>
         </aside>
@@ -112,6 +124,7 @@ export function ReaderWorkspace({ documentId, cardId }: { documentId: string; ca
               locatedCard={locatedCard}
               onPageCount={setPdfPages}
               registerScroll={(callback) => { pdfScrollRef.current = callback; }}
+              registerPageScroll={(callback) => { pdfPageScrollRef.current = callback; }}
             />
           )}
         </section>

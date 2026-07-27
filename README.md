@@ -4,7 +4,7 @@ Margin is a local, single-user reading workspace for immutable PDF and web snaps
 
 ## What works
 
-- Import a public PDF or HTML URL from the Library.
+- Import a public PDF or HTML URL, or choose a local PDF from the Library.
 - Preserve PDFs exactly and render them with a selectable PDF.js text layer.
 - Extract public articles into a quiet reader view and archive their images locally.
 - Save text highlights with optional Thesis, My thought, Application, and Concepts fields.
@@ -41,7 +41,7 @@ npm start
 - Card images use the same content-addressed blob store. Cards keep only the blob hash and metadata, so a future device sync can transfer card records first and fetch missing immutable blobs separately without duplicating identical files.
 - Re-importing a ready URL opens the existing immutable snapshot. Re-importing a failed URL retries it.
 - Defaults are 100 MiB per PDF, 10 MiB per HTML response, 25 MiB per asset, and 200 MiB of assets per document. Override them with the variables in `.env.example`.
-- Only public HTTP(S) URLs are accepted. Private network targets, authenticated pages, paywalls, scanned-PDF OCR, interactive embeds, and source refresh are intentionally unsupported in this MVP.
+- URL imports only accept public HTTP(S) sources. Local PDF uploads stay inside the local app. Private network targets, authenticated pages, paywalls, scanned-PDF OCR, interactive embeds, and source refresh are intentionally unsupported in this MVP.
 
 ## Verification
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { DocumentRecord } from "@/lib/types";
 
 const formatDate = (value: string) => new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
@@ -11,7 +11,9 @@ export function LibraryClient() {
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
     const response = await fetch("/api/documents", { cache: "no-store" });
@@ -48,6 +50,32 @@ export function LibraryClient() {
     }
   }
 
+  async function submitFile(event: FormEvent) {
+    event.preventDefault();
+    const file = fileInputRef.current?.files?.[0];
+    if (!file) {
+      setError("Choose a PDF file.");
+      return;
+    }
+    setUploading(true);
+    setError("");
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      const response = await fetch("/api/imports", { method: "POST", body: form });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "PDF could not be imported.");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      await refresh();
+      window.location.href = `/reader/${result.documentId}`;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "PDF could not be imported.");
+      await refresh();
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function removeDocument(id: string, title: string) {
     if (!window.confirm(`Delete “${title}” and all of its highlights?`)) return;
     await fetch(`/api/documents/${id}`, { method: "DELETE" });
@@ -62,22 +90,40 @@ export function LibraryClient() {
           <h1>Read slowly.<br />Keep what matters.</h1>
           <p className="hero-copy">Bring a paper or an essay. Margin keeps the source intact and gives your thoughts somewhere precise to land.</p>
         </div>
-        <form className="import-form" onSubmit={submit}>
-          <label htmlFor="source-url">Import from URL</label>
-          <div className="import-row">
-            <input
-              id="source-url"
-              type="url"
-              required
-              placeholder="https://arxiv.org/pdf/… or a blog post"
-              value={url}
-              onChange={(event) => setUrl(event.target.value)}
-            />
-            <button className="button button-primary" disabled={submitting}>{submitting ? "Adding…" : "Add to Margin"}</button>
-          </div>
-          <p className="form-hint">Public PDF and HTML pages · snapshots stay local</p>
+        <div className="import-form">
+          <form onSubmit={submit}>
+            <label htmlFor="source-url">Import from URL</label>
+            <div className="import-row">
+              <input
+                id="source-url"
+                type="url"
+                required
+                placeholder="https://arxiv.org/pdf/… or a blog post"
+                value={url}
+                onChange={(event) => setUrl(event.target.value)}
+              />
+              <button className="button button-primary" disabled={submitting || uploading}>{submitting ? "Adding…" : "Add URL"}</button>
+            </div>
+          </form>
+          <div className="import-divider"><span>or</span></div>
+          <form onSubmit={submitFile}>
+            <label htmlFor="local-pdf">Import a PDF from this computer</label>
+            <div className="import-row import-file-row">
+              <input
+                ref={fileInputRef}
+                id="local-pdf"
+                name="file"
+                type="file"
+                accept=".pdf,application/pdf"
+                required
+                onChange={() => setError("")}
+              />
+              <button className="button button-secondary" disabled={submitting || uploading}>{uploading ? "Importing…" : "Add PDF"}</button>
+            </div>
+          </form>
+          <p className="form-hint">Public PDF and HTML URLs, or local PDF files · snapshots stay local</p>
           {error && <p className="form-error" role="alert">{error}</p>}
-        </form>
+        </div>
       </section>
 
       <section className="library-section">
@@ -114,7 +160,17 @@ export function LibraryClient() {
                     {document.status === "failed" ? (
                       <div className="document-error">
                         <p>{document.error}</p>
-                        <button className="text-button" onClick={() => { setUrl(document.sourceUrl); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Try again</button>
+                        {document.sourceUrl.startsWith("local-pdf://") ? (
+                          <button className="text-button" onClick={() => {
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                            fileInputRef.current?.click();
+                          }}>Choose PDF again</button>
+                        ) : (
+                          <button className="text-button" onClick={() => {
+                            setUrl(document.sourceUrl);
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}>Try again</button>
+                        )}
                       </div>
                     ) : (
                       <div className="progress-row"><div><span style={{ width: `${progress}%` }} /></div><b>{progress}%</b></div>

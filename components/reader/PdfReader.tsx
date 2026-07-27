@@ -45,7 +45,7 @@ function toScaled(rect: PdfRect, pageNumber: number): Scaled {
   return { ...rect, pageNumber: rect.pageNumber || pageNumber };
 }
 
-export function PdfReader({ document: source, highlights, activeId, onActivate, onCreate, onCreateCard, locatedCard, onPageCount, registerScroll }: {
+export function PdfReader({ document: source, highlights, activeId, onActivate, onCreate, onCreateCard, locatedCard, onPageCount, registerScroll, registerPageScroll }: {
   document: DocumentRecord;
   highlights: HighlightRecord[];
   activeId: string | null;
@@ -55,6 +55,7 @@ export function PdfReader({ document: source, highlights, activeId, onActivate, 
   locatedCard: CardRecord | null;
   onPageCount: (count: number) => void;
   registerScroll: (callback: (highlight: HighlightRecord) => void) => void;
+  registerPageScroll: (callback: (pageNumber: number) => void) => void;
 }) {
   const [scale, setScale] = useState<PdfScaleValue>("page-width");
   const [hasSelection, setHasSelection] = useState(false);
@@ -163,6 +164,12 @@ export function PdfReader({ document: source, highlights, activeId, onActivate, 
       if (mapped) highlighterUtils.current?.scrollToHighlight(mapped);
     });
   }, [registerScroll, viewerHighlights]);
+
+  useEffect(() => {
+    registerPageScroll((pageNumber) => {
+      highlighterUtils.current?.getViewer()?.scrollPageIntoView({ pageNumber });
+    });
+  }, [registerPageScroll]);
 
   useEffect(() => {
     if (!activeId) return;
