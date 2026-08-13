@@ -12,7 +12,7 @@ Margin is a local, single-user reading workspace for immutable PDF and web snaps
 - Select a passage, turn it into a highlight or a simple question/answer card with an optional image, and return from the card to its exact source context.
 - Restore reading progress, notes, concepts, highlights, and cards after restarting the app.
 
-Imported data lives in `./data` by default and is intentionally excluded from Git.
+Imported data lives in `./data` by default. The live SQLite database is excluded from Git, while a portable SQL snapshot and the immutable library blobs can be versioned in a private repository.
 
 ## Run locally
 
@@ -37,11 +37,20 @@ npm start
 ## Data and limits
 
 - `data/knowledge.sqlite` contains document metadata, progress, highlights, concepts, and cards.
+- `data/knowledge.sql` is a consistent, versioned snapshot of that database. Refresh it with `npm run data:snapshot` before committing data changes; the command is safe to run while Margin is open.
 - `data/blobs/` is a SHA-256-addressed store for PDFs, HTML snapshots, and images.
 - Card images use the same content-addressed blob store. Cards keep only the blob hash and metadata, so a future device sync can transfer card records first and fetch missing immutable blobs separately without duplicating identical files.
 - Re-importing a ready URL opens the existing immutable snapshot. Re-importing a failed URL retries it.
 - Defaults are 100 MiB per PDF, 10 MiB per HTML response, 25 MiB per asset, and 200 MiB of assets per document. Override them with the variables in `.env.example`.
 - URL imports only accept public HTTP(S) sources. Local PDF uploads stay inside the local app. Private network targets, authenticated pages, paywalls, scanned-PDF OCR, interactive embeds, and source refresh are intentionally unsupported in this MVP.
+
+To restore a fresh checkout, create `data/knowledge.sqlite` from `data/knowledge.sql` before starting Margin:
+
+```bash
+sqlite3 data/knowledge.sqlite < data/knowledge.sql
+```
+
+Only restore into a path that does not already contain a live database.
 
 ## Verification
 

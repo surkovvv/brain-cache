@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:migrate": "tsx scripts/migrate.ts",
+    "data:snapshot": "bash scripts/snapshot-data.sh",
     "pdf:enrich": "tsx scripts/enrich-pdfs.ts"
   },
   "dependencies": {

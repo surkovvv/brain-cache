@@ -1,0 +1,260 @@
+<div id="readability-page-1" class="page"><div>
+<article>
+
+<div>
+<p data-block-id="block-1"><img alt="Title slide: Understanding is the new bottleneck. Geoffrey Litt, Design Engineer at Notion." loading="lazy" src="/api/assets/cf07555c1e1743385dd65a8dedffe6a9a3a78535e243c048ade4922452d0709e" srcset="/api/assets/bdb8ecd96f6af822b0ca960aadec8424d374d5ba49393a299936459f8d753e14 800w, /api/assets/b01f1045b01363133327c9a260d005b8ed3a61728cd03ba00a5314e3d163c2b0 1200w, /api/assets/cf07555c1e1743385dd65a8dedffe6a9a3a78535e243c048ade4922452d0709e 1600w" />
+</p>
+<div><p data-block-id="block-2"><strong>Hot take: I think it's still important to understand the code that our agents write!</strong></p>
+<p data-block-id="block-3">In this talk I'll explain why that's the case, and show some ideas for how to efficiently understand code. Alright, let's dive in.</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-4"><img alt="Cartoon of a person surrounded by a growing pile of agent-written code." loading="lazy" src="/api/assets/8c71d8a1afb68c83a1cc0c62beec8714e77da9b694dba720b2bd59feee1e8536" srcset="/api/assets/0c49372b40eea633851b309211c788d698842bf8abad90df96bd4f940d1bf9a6 800w, /api/assets/4d6a4f11209f179c90fe295a546eb6705529ff0391c46902f9ba5c36b080d572 1200w, /api/assets/8c71d8a1afb68c83a1cc0c62beec8714e77da9b694dba720b2bd59feee1e8536 1600w" />
+</p>
+<div><p data-block-id="block-5">Agents are writing more and more code for us, and we all know it's getting harder to keep up.</p>
+<p data-block-id="block-6">But the good news is: there are many ways to understand code! Reading diffs line by line is not the only way.</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-7"><img alt="Slide listing techniques: code explainer docs, quizzes, micro-worlds." loading="lazy" src="/api/assets/c6f69797e17cf8dbf8b5746e76a9b601275ce081a613a2e46f0fe76d97476622" srcset="/api/assets/0885dd9de6fd1a1b43249518ed10135bd20f8c7805c084c56cd81ca619430e7f 800w, /api/assets/ab2b2fedd37778a2f9a5d7bd87cbdb090a92086cc8b3bb5c97305193a45082c9 1200w, /api/assets/c6f69797e17cf8dbf8b5746e76a9b601275ce081a613a2e46f0fe76d97476622 1600w" />
+</p>
+<div><p data-block-id="block-8">Most of this talk will be about techniques I have found helpful to understand systems my agents are building:</p>
+<ul>
+  <li data-block-id="block-9">Code explainer docs</li>
+  <li data-block-id="block-10">Quizzes to check my understanding</li>
+  <li data-block-id="block-11">Micro-worlds that I can play with to understand the system</li>
+</ul>
+<p data-block-id="block-12">But first we have to ask a more basic question…</p>
+</div>
+</div>
+<h2 data-block-id="block-13" id="block-13">Why understand?</h2>
+<div>
+<p data-block-id="block-14"><img alt="Slide reading: Why understand?" loading="lazy" src="/api/assets/e1a8cbd081f4dec842799262c35b3bbf64ab9286c24207c7971e756216ac9084" srcset="/api/assets/cb55c2a07c46c4dc330bfa55bdd1e6403942c8f9aec6fba23d76704757d26e3e 800w, /api/assets/e0be040613b9369f3619411142af861290e37d123f85de306c6fe7b391fda194 1200w, /api/assets/e1a8cbd081f4dec842799262c35b3bbf64ab9286c24207c7971e756216ac9084 1600w" />
+</p>
+<div><p data-block-id="block-15"><strong>Why? Why understand?</strong></p>
+<p data-block-id="block-16">Aren't we supposed to be taking ourselves out of the loop now, and letting the agents loop themselves? As the agents get smarter, doesn't it become less important for us to be in the details?</p>
+<p data-block-id="block-17">I think many people — even those who are pro-understanding — have a slightly incorrect answer to this question!</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-18"><img alt="Slide: understand to verify." loading="lazy" src="/api/assets/78c3884b21e14a4eadcd584e863d04335898d2d3d6cf90a9961dad8fecf5f221" srcset="/api/assets/655304457191affd74b5b9812d0733f70c52b511b94f8efc8e8a768dd9e3e043 800w, /api/assets/47d90936262e552bf72e27213bcb2b7dbffba6501bc0af0ecb8afe3018b29c22 1200w, /api/assets/78c3884b21e14a4eadcd584e863d04335898d2d3d6cf90a9961dad8fecf5f221 1600w" />
+</p>
+<div><p data-block-id="block-19">One possible answer: we understand <em>to verify</em>. We check the agent's work, we see if it's correct.</p>
+<p data-block-id="block-20">Correct can mean many things: does it match the spec, is it well architected… but it's fundamentally a thumbs-up / thumbs-down question.</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-21"><img alt="Slide about agents getting better at verifying their own work." loading="lazy" src="/api/assets/e58dceca9f06a5ff6f771543d82528891fd51fc342d256f1b634ca6a783f0364" srcset="/api/assets/bc9990099e8d79b399a445cd3893342377d603acfaa1e878aba6f08d9dd34c24 800w, /api/assets/c2684a7990e14710aa77e6b45e0c3b06536c7c47d78d2b255afd8c14d9bd9a2b 1200w, /api/assets/e58dceca9f06a5ff6f771543d82528891fd51fc342d256f1b634ca6a783f0364 1600w" />
+</p>
+<div><p data-block-id="block-22">Here's the thing: the agents are getting better and better at verifying their own work. And this is good! I like it when my agent doesn't make mistakes.</p>
+<p data-block-id="block-23">But hmm. Where does that leave us humans?</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-24"><img alt="Slide: understand to participate." loading="lazy" src="/api/assets/f8472eb0ee1c45856e7c272e2afec86203e0a137c49e128fd2e9e5778a33ea38" srcset="/api/assets/27f925f3ed29bbbdb3cb8f6204920ac64be16fddfedf42620e18f758e4369121 800w, /api/assets/7951175377009e848ab4f0028029d0addb4dd078e3465020b5450081044fd314 1200w, /api/assets/f8472eb0ee1c45856e7c272e2afec86203e0a137c49e128fd2e9e5778a33ea38 1600w" />
+</p>
+<div><p data-block-id="block-25"><strong>That's where another answer comes in: we can understand to participate.</strong></p>
+<p data-block-id="block-26">You can learn what the agent is doing to make sure you can be an active participant in the creative process. Here's why this matters…</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-27"><img alt="Diagram of a project as many iterative loops with an agent." loading="lazy" src="/api/assets/a0f2935b09c793d40233205948d6e718d6c7bc8e3d47b3a157f69fbee2bac18f" srcset="/api/assets/90c6a30fddd5037fd42663e34cbdd8dc642906e16a1475ac5f67941ba593f483 800w, /api/assets/f2c2c36751c2fa2c4728c59a7dd5f70e4a8a8cb1d258da0bb1e405ed217a8c9c 1200w, /api/assets/a0f2935b09c793d40233205948d6e718d6c7bc8e3d47b3a157f69fbee2bac18f 1600w" />
+</p>
+<div><p data-block-id="block-28">It's never just one loop! A project is many, many loops with the agent.</p>
+<p data-block-id="block-29">And the understanding you have of the system is part of your ability to come up with the next idea to evolve it.</p>
+<p data-block-id="block-30">You need a rich set of concepts in your mind to think creatively and fluently about how to move something forward. If you're lacking that fluency, your ability to participate in the project is meaningfully limited.</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-31"><img alt="Quote from Margaret Storey on cognitive debt: the humans involved may have simply lost the plot." loading="lazy" src="/api/assets/67f9bc38bc88b13d6b7ffae35af9d2a9f80dfab8fb78f5f832d9c9f0dcf55d3e" srcset="/api/assets/e78ad6debeb4040c0a89509646b94d7a74707c8375fbfa65d3010458ee2c899f 800w, /api/assets/7d705028922734292071a7f8e002f548302d6f8f6f2ce3b1be6e0519ce09656f 1200w, /api/assets/67f9bc38bc88b13d6b7ffae35af9d2a9f80dfab8fb78f5f832d9c9f0dcf55d3e 1600w" />
+</p>
+<div><p data-block-id="block-32">By the way, this relates closely to the idea of <a href="https://margaretstorey.com/blog/2026/02/09/cognitive-debt/" target="_blank" rel="noopener noreferrer">cognitive debt</a>, popularized by Margaret Storey and <a href="https://simonwillison.net/" target="_blank" rel="noopener noreferrer">Simon Willison</a>.</p>
+<p data-block-id="block-33">It's like tech debt: you can get away with not understanding what's going on in the short term, but it'll bite you eventually.</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-34"><img alt="Slide asking: how do we build understanding? Pointing to education for inspiration." loading="lazy" src="/api/assets/6d7069bc14b55ba468ae0c0fff95e12d91a0e252711332c3d193ece7f819b15f" srcset="/api/assets/ee6f4b81964c79a8cf7732fb40c922bef4eea882eb59095aa4770d7f0862ff09 800w, /api/assets/7ef0dcbc5034162e6ea3ce796211c011b335439b8929bce1bb78c323d027f309 1200w, /api/assets/6d7069bc14b55ba468ae0c0fff95e12d91a0e252711332c3d193ece7f819b15f 1600w" />
+</p>
+<div><p data-block-id="block-35">OK, so fine, understanding matters.</p>
+<p data-block-id="block-36">But this raises the next question: <em>how</em>? <strong>How do we build this human understanding when we're working with AI and moving fast?</strong></p>
+<p data-block-id="block-37">Well, turns out this is not the first time anyone has ever thought about how to communicate understanding. I think we can look to education as an inspiration. Can we steal the best ideas ever invented for education and apply them to this problem?</p>
+</div>
+</div>
+<h2 data-block-id="block-38" id="block-38">Technique 1: Explanations</h2>
+<div>
+<p data-block-id="block-39"><img alt="Slide listing three techniques, with 'explanations' highlighted." loading="lazy" src="/api/assets/17a823923c1b5d371fe4c5a0eb6aacf1979da3649d8121acea18c873102df7e2" srcset="/api/assets/e70f63fc52288cfcf61409f2bcda8c963dfe12c5b858e4a7ac86599d376b310b 800w, /api/assets/e45f1bac90b96049d196037b7d4d4551b81d168ae001c73f4d0c105ef6d7e3a1 1200w, /api/assets/17a823923c1b5d371fe4c5a0eb6aacf1979da3649d8121acea18c873102df7e2 1600w" />
+</p>
+<div><p data-block-id="block-40">Today I want to share three techniques that show how we can attempt this.</p>
+<p data-block-id="block-41">First: explanations. What makes a good explanation?</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-42"><img alt="Slide showing a raw code diff." loading="lazy" src="/api/assets/bc468dbc5b0b202ad3c7f24cac41f468679c4b182cce10739faddc5f60fb4d45" srcset="/api/assets/08472b64140a3e76a96c4c6d51ec25dc8318f2aa28f220e2baf7c0d18b8cb9e3 800w, /api/assets/3381b70d97dca70bd10be644fdf27a3418370a7bf749727c785a35edde69af2e 1200w, /api/assets/bc468dbc5b0b202ad3c7f24cac41f468679c4b182cce10739faddc5f60fb4d45 1600w" />
+</p>
+<div><p data-block-id="block-43">Whenever an agent finishes some work, it's an opportunity for an explanation — an artifact.</p>
+<p data-block-id="block-44">Most naively, we can read a code diff: the raw material that changed.</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-45"><img alt="Slide asking: what would the best explanation be?" loading="lazy" src="/api/assets/d0f9f05957033b9b9b2a07b601cfcf1ecc17796d2e862e0c7875c8f81b61f5a0" srcset="/api/assets/caadf90ece55daaced5e9734cfe0c7de6270a7c8a531b18665bc295be9d37904 800w, /api/assets/b3db7a32ce71dbc2758ee5eb64042a8a438c193111b05cf06e1d918302a27f88 1200w, /api/assets/d0f9f05957033b9b9b2a07b601cfcf1ecc17796d2e862e0c7875c8f81b61f5a0 1600w" />
+</p>
+<div><p data-block-id="block-46">But what if we ask:</p>
+<p data-block-id="block-47"><strong>What would the <em>best</em> explanation be?</strong> If you had a team — human or AI — that really sweat the details of explaining something well to you, how would that feel?</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-48"><img alt="Screenshot of a code explainer doc produced by the /explain-diff skill." loading="lazy" src="/api/assets/f3b9e6a12a39c1aad9a39e0777646adc95831fe75ea6f47fbacdc7979ff5d565" srcset="/api/assets/3d7b5cc0bfc0bcabb08e8285f696e0ed5c83a9f3ffc0b05887058cc913895728 800w, /api/assets/5d0010213643d080406f15321abfef3c42e4716799d09dc7bcf6adee506c57d6 1200w, /api/assets/f3b9e6a12a39c1aad9a39e0777646adc95831fe75ea6f47fbacdc7979ff5d565 1600w" />
+</p>
+<div><p data-block-id="block-49">Here's one answer. I made a skill called <a href="https://gist.github.com/geoffreylitt/a29df1b5f9865506e8952488eac3d524" target="_blank" rel="noopener noreferrer">/explain-diff</a>, which I use every day and many coworkers have found valuable.</p>
+<p data-block-id="block-50">It outputs thoughtfully structured code explainers as HTML, markdown, or Notion docs. Notion is a good place for collaborating on and discussing these explainers as a team. (Disclaimer: I work at Notion so I'm biased.)</p>
+<p data-block-id="block-51">Let's see what's in one of these explainers, using an example of editing the perspective of a video game.</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-52"><img alt="Explainer section teaching background info about the game engine." loading="lazy" src="/api/assets/484043d002d20c6a333af363073429eecb600c30ee7264e6a1f9535f59b605bb" srcset="/api/assets/467490727a4cbcd450a4c02757d607a11383795d303f7ca20025a2699ddc93a3 800w, /api/assets/de1f3166bfbcb7e59aee83a17f058a18a6a2ec5735cde372747aacbe27227c5d 1200w, /api/assets/484043d002d20c6a333af363073429eecb600c30ee7264e6a1f9535f59b605bb 1600w" />
+</p>
+<div><p data-block-id="block-53">First principle: <strong>teach me background info!</strong></p>
+<p data-block-id="block-54">Before we even get to what changed, help me understand what was already there. In this case, teach me about the game engine.</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-55"><img alt="Explainer section stating the goal of the change and explaining isometric projection." loading="lazy" src="/api/assets/ab7e34b6300f7dffab43652ad252cf049eac842b844ff312992cdfa7fd010e8a" srcset="/api/assets/ee6df6cd83bae1abd3976e047d31e945d2b5e45b789466979cd69efaa67ce585 800w, /api/assets/396a1ab7b24b61b62b27a20fce07d1ff3de7336e80731a7a274ec17516c3168b 1200w, /api/assets/ab7e34b6300f7dffab43652ad252cf049eac842b844ff312992cdfa7fd010e8a 1600w" />
+</p>
+<div><p data-block-id="block-56">Second principle: <strong>intuition before details.</strong></p>
+<p data-block-id="block-57">Before any code, it states the goal — “make the garden feel three-dimensional with 2D drawing tricks” — and explains related concepts, like what isometric projection is.</p>
+<p data-block-id="block-58">All of this builds my intuition for the essence of the change. It's catching me up as the human so I can be an equal participant in understanding.</p>
+</div>
+</div>
+<div><p data-block-id="block-59">You can also build intuition with <strong>interactive figures</strong>.</p>
+<p data-block-id="block-60">Here I'm understanding the isometric perspective by dragging rocks around the garden and watching their coordinates move.</p>
+<p data-block-id="block-61">(This is using a new feature Notion just shipped: you can now embed interactive HTML inside pages.)</p>
+</div>
+<div>
+<p data-block-id="block-62"><img alt="Slide contrasting a raw diff with a literate diff structured as prose." loading="lazy" src="/api/assets/3adbe9bcb5b4a646cceaa9e33ca671b79892f092f47af4bd1f881c1f669dbe92" srcset="/api/assets/2249417f0465eeac72d4366425b7b532ffe69501cc06877dc24ac49e386f09a3 800w, /api/assets/821daf77e8855aad2a73e6a579fe6ec3c458913de1ccb47de022aa2843e562d9 1200w, /api/assets/3adbe9bcb5b4a646cceaa9e33ca671b79892f092f47af4bd1f881c1f669dbe92 1600w" />
+</p>
+<div><p data-block-id="block-63">We finally get to the code. But a typical diff is a pile of files edited in alphabetical order with no explanation.</p>
+<p data-block-id="block-64">A “literate diff” as I call it is structured as prose — walking through the changes in a sensible order, with surrounding explanation and embedded code snippets. Faster to review than a raw diff.</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-65"><img alt="Photo of a printed code explainer packet at a café." loading="lazy" src="/api/assets/cf557d88f3739b37b67723b396ef3bbda8723abe93c70950fe7545050b20be6e" srcset="/api/assets/876c6e54ba2ec28afc40a6095908b5fd9f79678f52e5e1267b6422128762422c 800w, /api/assets/32683b40e3b23f6f499c88d16f18bdd058b95021783752f73168bbe6731c85a5 1200w, /api/assets/cf557d88f3739b37b67723b396ef3bbda8723abe93c70950fe7545050b20be6e 1600w" />
+</p>
+<div><p data-block-id="block-66">The end result of all of this is a nice explainer packet. I still read the code diff but I always read this first.</p>
+<p data-block-id="block-67">Sometimes I'll print these out and take them to the café — less distracting.</p>
+<p data-block-id="block-68">It's beautifully ironic: AI turns an interactive activity into a static paper report I can focus on deeply :)</p>
+</div>
+</div>
+
+<div><p data-block-id="block-69">I do something similar with my code explainers now. At the bottom of an explainer there's an interactive quiz — five questions about the change — and I try to answer them.</p>
+<p data-block-id="block-70">My rule: I won't send code to others until I can pass the quiz, and I do the same when reviewing others' code.</p>
+</div>
+<div>
+<p data-block-id="block-71"><img alt="Slide describing the quiz as a speed regulator on the AI loop." loading="lazy" src="/api/assets/3d23e4949b40b93a9b94333400616e0f74f2a7f97dea793fe70a3e5119b9ae68" srcset="/api/assets/b064456413d9ddc9fc67e6f163a19681d10139962c2a22172fd5e1d076ea7a2a 800w, /api/assets/c318401f168aa1cf461d942d4d8cd46821f60a31b061cf6c59d90166ba27b2b0 1200w, /api/assets/3d23e4949b40b93a9b94333400616e0f74f2a7f97dea793fe70a3e5119b9ae68 1600w" />
+</p>
+<div><p data-block-id="block-72"><strong>A quiz is a speed regulator.</strong> Working with AI, it's easy for the loop to run faster than the speed of human understanding.</p>
+<p data-block-id="block-73">The quiz is a counterbalancing force: I mechanically ask “do I actually understand?” so that I can remain a full creative participant.</p>
+</div>
+</div>
+
+<h2 data-block-id="block-74" id="block-74">Technique 2: Micro-worlds</h2>
+<div>
+<p data-block-id="block-75"><img alt="Slide introducing micro-worlds, with a photo of Seymour Papert." loading="lazy" src="/api/assets/cfcdf3f3b3f3eea829a2357cf4026d5ada24b35d7f5e7715823d42bab0ad9987" srcset="/api/assets/5d7b93dfad969651c616ab4ab3958c072919591929e8042f0ad02bcd7f7b2945 800w, /api/assets/ff7667f3e413cc5785c5edbdc2577b1dc3dbdcd8370fb2fd19716a4c1bba4c19 1200w, /api/assets/cfcdf3f3b3f3eea829a2357cf4026d5ada24b35d7f5e7715823d42bab0ad9987 1600w" />
+</p>
+<p data-block-id="block-76">Next idea: micro-worlds. This one's inspired by the visionary educator Seymour Papert.</p>
+</div>
+<div>
+<p data-block-id="block-77"><img alt="Slide about Papert's idea of living in Mathland." loading="lazy" src="/api/assets/65b9e44ff23e7c27beebadc29f6d3c25a3eb32e064b0c6356b2eed6db70da6f0" srcset="/api/assets/ed3514d7e098741e0653f551550a0504b55ef056f99ef76bfad7e06023cf0254 800w, /api/assets/aeeb61f2cb9781ab5807cfa0634a730193d1d6bbb697cbbb26da91a52154e92a 1200w, /api/assets/65b9e44ff23e7c27beebadc29f6d3c25a3eb32e064b0c6356b2eed6db70da6f0 1600w" />
+</p>
+<div><p data-block-id="block-78">Papert had this beautiful idea he called <em>living in Mathland</em>: if you want to learn math, live in Mathland — just like if you want to learn French, you go live in France. Could we build an environment where children learn math naturally, as a consequence of their curiosity?</p>
+<p data-block-id="block-79">So how do we apply that to code? <strong>Can we make worlds you inhabit and naturally intuit how the system works and how it's changing?</strong></p>
+</div>
+</div>
+<div><p data-block-id="block-80">Last year I was coding a Prolog interpreter and struggling to intuit what was happening inside.</p>
+<p data-block-id="block-81">I worked with an agent to build this debugger, which let me step through the execution of my logic language — scrub through time, see what's on the stack and which rules are evaluated at each step. I could even leave comments for myself (“nice, we correctly applied that rule”).</p>
+<p data-block-id="block-82">There's a big difference between making a tool <em>for me</em> to debug and letting the agent debug — doing it myself is how I develop understanding along the way.</p>
+</div>
+<div><p data-block-id="block-83">Another example. I was migrating my personal website from one framework to another, and Claude wrote a script that did it. But it was very hard to review: I wasn't familiar with the new framework, and all I could say was “I guess that looks about right.”</p>
+<p data-block-id="block-84">So I asked Claude to make me a video game — a command center where I do the port myself, step by step, watching the visible effects and the file tree evolve. It produced a UI where I click buttons to run the port step by step, with my old site and new site running side by side.</p>
+<p data-block-id="block-85">In this command center I watched the new site come to life incrementally. That left me with a similar understanding to doing it by hand — but much faster, because the whole experience was laid out for me.</p>
+</div>
+<div>
+<p data-block-id="block-86"><img alt="Slide reading: agents can write code to help us understand code!" loading="lazy" src="/api/assets/26014f5113430aaaf15868fe78e13efd8557b42bd5f5fdb82f00d662ceee8dd6" srcset="/api/assets/e3b1d8b0a4796dd343ea5310277482a41e79c023bc0fba11aa7572b63f0245eb 800w, /api/assets/961f0675ba1cdce8b2cfe3e28fd0c8e870cc654ce54166e1375d3331eef78030 1200w, /api/assets/26014f5113430aaaf15868fe78e13efd8557b42bd5f5fdb82f00d662ceee8dd6 1600w" />
+</p>
+<div><p data-block-id="block-87">The point here is that agents can write bits of code that help us humans understand other code.</p>
+<p data-block-id="block-88">This is a big deal!</p>
+</div>
+</div>
+<h2 data-block-id="block-89" id="block-89">Technique 3: Shared spaces</h2>
+<div>
+<p data-block-id="block-90"><img alt="Slide introducing shared spaces: understanding together as a team." loading="lazy" src="/api/assets/85d0abd11885a8e864233d2663e5dbf96f2d9a412d7e446e2ff03668a7dfefe5" srcset="/api/assets/75c7482b1346101127b73a50bae7aafba90372fe1c6cc32eb64c346cf9afe140 800w, /api/assets/f70468f3c3fc0c6dc56ef2dba2de0db5db4b809ba55831c43013b58802314b72 1200w, /api/assets/85d0abd11885a8e864233d2663e5dbf96f2d9a412d7e446e2ff03668a7dfefe5 1600w" />
+</p>
+<p data-block-id="block-91">Alright, last technique: shared spaces. So far this has all been about understanding solo… but <strong>when you're working on a team, you need to understand together.</strong></p>
+</div>
+<div>
+<p data-block-id="block-92"><img alt="Slide about shared mental models enabling efficient communication." loading="lazy" src="/api/assets/0000d6be99e6ff3b60cb96f4523d95e4e6a2b147a9feb818ed3ef6ecf32acc60" srcset="/api/assets/0d3e0494c5d94569e9d26e50eca53a3c09206b65304b3f222f5723cb74f7c38a 800w, /api/assets/3a722a66ccd6babbd15411aab12bff7762b757d97a065473a9ab5fcf422cc1ff 1200w, /api/assets/0000d6be99e6ff3b60cb96f4523d95e4e6a2b147a9feb818ed3ef6ecf32acc60 1600w" />
+</p>
+<div><p data-block-id="block-93">When you and someone else hold the same mental model, you can communicate efficiently. You have a shared vocabulary that evokes the same images, so you can jam and riff and have creative conversations. Without those shared structures, those conversations are much harder.</p>
+<p data-block-id="block-94">I'm really excited about creating shared environments where teams build that understanding together. It's kinda what Notion is all about too.</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-95"><img alt="Screenshot of Claude and Cursor agents running inside Notion." loading="lazy" src="/api/assets/653fdf27323cfb5c1bd737b8d703226bf2cb0295460852bd8fef71fdd6d40014" srcset="/api/assets/b8f62f03db579d89d6100c8b28b1617f53cff9b3ca1a6af033e43c08abf1095f 800w, /api/assets/4559f8d9eadbee98dcbe17f7f928d16c5f5f8f6e6cc5ad39d324976e08672f05 1200w, /api/assets/653fdf27323cfb5c1bd737b8d703226bf2cb0295460852bd8fef71fdd6d40014 1600w" />
+</p>
+<div><p data-block-id="block-96">Recently in Notion we've been shipping tons of new features for humans and agents to work together, so your whole team develops a shared understanding instead of each working in a silo.</p>
+<p data-block-id="block-97">One tiny example: you can now run Claude and Cursor agents in Notion. I do a lot of my coding that way now.</p>
+<p data-block-id="block-98">And when those agents make a technical plan in Notion, it's in a collaborative page by default, so I can comment on it with my team and discuss immediately. Thinking together, not alone!</p>
+</div>
+</div>
+<h2 data-block-id="block-99" id="block-99">The point was always to augment</h2>
+<div>
+<p data-block-id="block-100"><img alt="Slide: it's still important for humans to understand how things work." loading="lazy" src="/api/assets/101b8c99de009edd53ebe3740d8b9e25c38088e7bc5dcc80e8e9f94669b93f72" srcset="/api/assets/a094f3017fbeee1d411b5f81495aef0cbfb246abc3c13276be269ed666776f84 800w, /api/assets/7156d5eba1332b7be58dff06617655498d33bbf53743598686d5e976f6c61538 1200w, /api/assets/101b8c99de009edd53ebe3740d8b9e25c38088e7bc5dcc80e8e9f94669b93f72 1600w" />
+</p>
+<div><p data-block-id="block-101">Alright, let's wrap up. Today we've covered some techniques that were about understanding code… but actually I think this is a much bigger issue.</p>
+<p data-block-id="block-102">It's still important for humans to understand how things work <em>in general</em>! <strong>Not just to verify, but to participate.</strong></p>
+<p data-block-id="block-103">And surprise surprise, this is not a new idea. It harkens back to the very origins of our field of computing…</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-104"><img alt="Alan Kay's vision: kids learning physics by playing and editing an interactive simulation." loading="lazy" src="/api/assets/8cd8038808ab54b4cc52f8885c255df884637d44058264da7f95cd339017c6f7" srcset="/api/assets/91da313341593bd88cbf2b872b44e6460023c365d64dbf42cba55b034eab047a 800w, /api/assets/e77e7cac74a06fcb33f19c9beeb02daedd167bde26dd430cc342889ff7e723dc 1200w, /api/assets/8cd8038808ab54b4cc52f8885c255df884637d44058264da7f95cd339017c6f7 1600w" />
+</p>
+<div><p data-block-id="block-105">50 years ago Alan Kay envisioned that computers could be a new medium, better than the book, for teaching people — especially kids — how to think about the world.</p>
+<p data-block-id="block-106">In this picture, it might look like these kids are watching YouTube on an iPad, but they're not. They're playing an interactive game and editing the code as they play it to get a better understanding of physics. This was 50 years ago!!</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-107"><img alt="Astronaut meme: wait, the point of computers is to create new dynamic simulations to help people understand complex concepts? Always has been." loading="lazy" src="/api/assets/82f76875875bcc4f43fd7950cf02c165b50eeb9fe8f6e52efda71ca82fa3b0d5" srcset="/api/assets/916b61e73a78f0599288ae7b2ec65d6250650c9a86c579252c5146fe5a9c0d13 800w, /api/assets/7c489f6b3d222ca36fc00602fe67df087e8391ddeefc0d3aaf8987d22a7c5eff 1200w, /api/assets/82f76875875bcc4f43fd7950cf02c165b50eeb9fe8f6e52efda71ca82fa3b0d5 1600w" />
+</p>
+<div><p data-block-id="block-108">And now hopefully you understand <a href="https://x.com/geoffreylitt/status/2071362040346955777" target="_blank" rel="noopener noreferrer">this meme</a>.</p>
+<p data-block-id="block-109">The point was always to <em>augment</em>, not just automate.</p>
+<p data-block-id="block-110">It's beautiful that AI now makes creating simulations so accessible… Having AI teach us is one of the greatest possibilities computing has ever opened up.</p>
+</div>
+</div>
+<div>
+<p data-block-id="block-111"><img alt="Closing slide: we can get deeper in the loop. It's up to us." loading="lazy" src="/api/assets/8932bf1397fbc810c33a01654a8c7853185af1d14a65c30e2904bb2dd5ad09fb" srcset="/api/assets/287d2b4579ffc7948e24b26cd888e6d097a3adb51bbdf941e44ca2bdc8e395b4 800w, /api/assets/7a332ec39c78b979d2baf6981ef12d166b7eba1878e75ea4f76564542dea71d2 1200w, /api/assets/8932bf1397fbc810c33a01654a8c7853185af1d14a65c30e2904bb2dd5ad09fb 1600w" />
+</p>
+<div><p data-block-id="block-112">This makes me very optimistic about the future!</p>
+<p data-block-id="block-113"><strong>If we build the right tools, we can now understand the world better than we ever could before.</strong> We don't have to merely take ourselves out of the loop, we can get <em>deeper in the loop</em> too. It's up to us.</p>
+<p data-block-id="block-114"><em>FIN</em></p>
+</div>
+</div>
+<div>
+<h2 data-block-id="block-115" id="block-115">Related reads</h2>
+<p data-block-id="block-116">If you enjoyed this talk, you might like these other posts I've written about human-AI collaboration:</p>
+<ul>
+<li data-block-id="block-117">
+<a href="https://www.geoffreylitt.com/2025/07/27/enough-ai-copilots-we-need-ai-huds" target="_blank" rel="noopener noreferrer">Enough AI copilots! We need AI HUDs</a>
+— "anyone serious about designing for AI should consider non-copilot form factors that more directly extend the human mind..."
+</li>
+<li data-block-id="block-118">
+<a href="https://www.geoffreylitt.com/2024/12/22/making-programming-more-fun-with-an-ai-generated-debugger" target="_blank" rel="noopener noreferrer">AI-generated tools can make programming more fun</a>
+— "Instead, I used AI to build a custom debugger UI… which made it more fun for me to do the coding myself..."
+</li>
+<li data-block-id="block-119">
+<a href="https://www.geoffreylitt.com/2025/10/24/code-like-a-surgeon" target="_blank" rel="noopener noreferrer">Code like a surgeon</a>
+— "identify and delegate the secondary grunt work tasks, so you can focus on the main thing that matters."
+</li>
+</ul>
+</div>
+</article>
+
+</div></div>

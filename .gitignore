@@ -1,7 +1,10 @@
 node_modules/
 .next/
 coverage/
-data/
+data/*
+!data/knowledge.sql
+!data/blobs/
+!data/blobs/**
 .env.local
 *.log
 *.tsbuildinfo
