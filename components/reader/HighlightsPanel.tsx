@@ -83,17 +83,24 @@ function HighlightEditor({ highlight, onChange, onDelete }: {
   );
 }
 
-export function HighlightsPanel({ highlights, activeId, onActivate, onChange, onDelete }: {
+export function HighlightsPanel({ highlights, activeId, onActivate, onChange, onDelete, onClose }: {
   highlights: HighlightRecord[];
   activeId: string | null;
   onActivate: (highlight: HighlightRecord) => void;
   onChange: (highlight: HighlightRecord) => void;
   onDelete: (id: string) => void;
+  onClose: () => void;
 }) {
   const active = highlights.find((highlight) => highlight.id === activeId);
   return (
     <aside className="notes-panel">
-      <div className="notes-panel-header"><p className="panel-label">HIGHLIGHTS</p><span>{highlights.length}</span></div>
+      <div className="notes-panel-header">
+        <p className="panel-label">HIGHLIGHTS</p>
+        <div className="notes-panel-heading-actions">
+          <span>{highlights.length}</span>
+          <button className="panel-toggle" type="button" aria-label="Hide highlights" title="Hide highlights" onClick={onClose}>→</button>
+        </div>
+      </div>
       {active ? <HighlightEditor key={active.id} highlight={active} onChange={onChange} onDelete={onDelete} /> : highlights.length ? (
         <div className="highlight-list">{highlights.map((highlight, index) => <button key={highlight.id} onClick={() => onActivate(highlight)}><span>{String(index + 1).padStart(2, "0")}</span><q>{highlight.quotedText}</q>{highlight.concepts.length > 0 && <small>{highlight.concepts.map((item) => item.name).join(" · ")}</small>}</button>)}</div>
       ) : (

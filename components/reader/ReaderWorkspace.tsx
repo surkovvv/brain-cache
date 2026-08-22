@@ -13,6 +13,13 @@ const PdfReader = dynamic(() => import("@/components/reader/PdfReader").then((mo
   loading: () => <div className="reader-loading"><span className="spinner" /> Opening PDF…</div>,
 });
 
+const PANELS_STORAGE_KEY = "margin.reader.panels";
+
+type PanelVisibility = {
+  contents: boolean;
+  highlights: boolean;
+};
+
 export function ReaderWorkspace({ documentId, cardId }: { documentId: string; cardId?: string }) {
   const [document, setDocument] = useState<DocumentRecord | null>(null);
   const [highlights, setHighlights] = useState<HighlightRecord[]>([]);
@@ -22,6 +29,7 @@ export function ReaderWorkspace({ documentId, cardId }: { documentId: string; ca
   const [cardAnchor, setCardAnchor] = useState<CardAnchor | null>(null);
   const [locatedCard, setLocatedCard] = useState<CardRecord | null>(null);
   const [cardNotice, setCardNotice] = useState(false);
+  const [panelVisibility, setPanelVisibility] = useState<PanelVisibility>({ contents: true, highlights: true });
   const pdfScrollRef = useRef<((highlight: HighlightRecord) => void) | null>(null);
   const pdfPageScrollRef = useRef<((pageNumber: number) => void) | null>(null);
 
@@ -37,6 +45,16 @@ export function ReaderWorkspace({ documentId, cardId }: { documentId: string; ca
   }, [documentId]);
 
   useEffect(() => { void Promise.all([refreshDocument(), refreshHighlights()]); }, [refreshDocument, refreshHighlights]);
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(window.localStorage.getItem(PANELS_STORAGE_KEY) || "null") as Partial<PanelVisibility> | null;
+      if (stored && typeof stored.contents === "boolean" && typeof stored.highlights === "boolean") {
+        setPanelVisibility({ contents: stored.contents, highlights: stored.highlights });
+      }
+    } catch {
+      // Keep the default layout when stored preferences cannot be read.
+    }
+  }, []);
   useEffect(() => {
     if (!cardId) return;
     fetch(`/api/cards/${cardId}`, { cache: "no-store" })
@@ -69,6 +87,14 @@ export function ReaderWorkspace({ documentId, cardId }: { documentId: string; ca
     if (document?.type === "pdf") pdfScrollRef.current?.(highlight);
   }
 
+  function setPanelVisible(panel: keyof PanelVisibility, visible: boolean) {
+    setPanelVisibility((current) => {
+      const next = { ...current, [panel]: visible };
+      try { window.localStorage.setItem(PANELS_STORAGE_KEY, JSON.stringify(next)); } catch { /* Preferences are optional. */ }
+      return next;
+    });
+  }
+
   if (error) return <main className="not-found"><h1>{error}</h1><Link href="/">Return to library</Link></main>;
   if (!document) return <main className="reader-loading"><span className="spinner" /> Preparing reader…</main>;
   if (document.status !== "ready" && document.status !== "ready_with_warnings") {
@@ -83,9 +109,12 @@ export function ReaderWorkspace({ documentId, cardId }: { documentId: string; ca
         <a href={document.sourceUrl} target="_blank" rel="noreferrer">Original ↗</a>
       </div>
       {document.warnings.length > 0 && <details className="warning-bar"><summary>Snapshot has {document.warnings.length} warning{document.warnings.length === 1 ? "" : "s"}</summary><ul>{document.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></details>}
-      <div className="reader-grid">
+      <div className={`reader-grid${panelVisibility.contents ? "" : " contents-hidden"}${panelVisibility.highlights ? "" : " highlights-hidden"}`}>
         <aside className="outline-panel">
-          <p className="panel-label">CONTENTS</p>
+          <div className="outline-panel-header">
+            <p className="panel-label">CONTENTS</p>
+            <button className="panel-toggle" type="button" aria-label="Hide contents" title="Hide contents" onClick={() => setPanelVisible("contents", false)}>←</button>
+          </div>
           <nav>
             {outline.length ? outline.map((item) => (
               <a
@@ -103,6 +132,8 @@ export function ReaderWorkspace({ documentId, cardId }: { documentId: string; ca
           </nav>
         </aside>
         <section className="reading-stage">
+          {!panelVisibility.contents && <button className="panel-restore panel-restore-contents" type="button" aria-label="Show contents" title="Show contents" onClick={() => setPanelVisible("contents", true)}>→</button>}
+          {!panelVisibility.highlights && <button className="panel-restore panel-restore-highlights" type="button" aria-label="Show highlights" title="Show highlights" onClick={() => setPanelVisible("highlights", true)}>←</button>}
           {document.type === "html" ? (
             <HtmlReader
               document={document}
@@ -134,6 +165,7 @@ export function ReaderWorkspace({ documentId, cardId }: { documentId: string; ca
           onActivate={activate}
           onChange={(updated) => setHighlights((items) => items.map((item) => item.id === updated.id ? updated : item))}
           onDelete={(id) => { setHighlights((items) => items.filter((item) => item.id !== id)); setActiveId(null); }}
+          onClose={() => setPanelVisible("highlights", false)}
         />
       </div>
       {cardNotice && <div className="card-created-notice" role="status">Card created</div>}
