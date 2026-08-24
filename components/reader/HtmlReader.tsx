@@ -1,6 +1,7 @@
 "use client";
 
-import { MouseEvent, useCallback, useEffect, useRef, useState } from "react";
+import { MouseEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { CardRecord, DocumentRecord, HighlightRecord, HighlightSelector, HtmlSelector } from "@/lib/types";
 
 function textOffset(block: HTMLElement, node: Node, offset: number) {
@@ -10,36 +11,17 @@ function textOffset(block: HTMLElement, node: Node, offset: number) {
   return range.toString().length;
 }
 
-function pointAtOffset(block: HTMLElement, offset: number) {
-  const walker = document.createTreeWalker(block, 4);
-  let consumed = 0;
-  while (walker.nextNode()) {
-    const node = walker.currentNode as Text;
-    if (consumed + node.length >= offset) return { node, offset: Math.max(0, offset - consumed) };
-    consumed += node.length;
-  }
-  return { node: block, offset: block.childNodes.length };
-}
-
-function rangeForSelector(root: HTMLElement, selector: HtmlSelector) {
-  const startBlock = root.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(selector.startBlockId)}"]`);
-  const endBlock = root.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(selector.endBlockId)}"]`);
-  if (!startBlock || !endBlock) return null;
-  const start = pointAtOffset(startBlock, selector.startOffset);
-  const end = pointAtOffset(endBlock, selector.endOffset);
-  const range = document.createRange();
-  try { range.setStart(start.node, start.offset); range.setEnd(end.node, end.offset); return range; } catch { return null; }
-}
-
 function clearFallbackMarks(root: HTMLElement) {
-  for (const mark of [...root.querySelectorAll<HTMLElement>("mark[data-margin-highlight]")]) {
+  for (const mark of [...root.querySelectorAll<HTMLElement>("mark[data-margin-highlight], mark[data-margin-card]")]) {
     const parent = mark.parentNode;
     mark.replaceWith(...mark.childNodes);
     parent?.normalize();
   }
 }
 
-function wrapBlockSegment(block: HTMLElement, startOffset: number, endOffset: number, highlightId: string, active: boolean) {
+type InlineMarkKind = "saved" | "active" | "card";
+
+function wrapBlockSegment(block: HTMLElement, startOffset: number, endOffset: number, id: string, kind: InlineMarkKind) {
   if (endOffset <= startOffset) return;
   const walker = document.createTreeWalker(block, 4);
   const segments: Array<{ node: Text; start: number; end: number }> = [];
@@ -58,13 +40,18 @@ function wrapBlockSegment(block: HTMLElement, startOffset: number, endOffset: nu
     range.setStart(segment.node, segment.start);
     range.setEnd(segment.node, segment.end);
     const mark = document.createElement("mark");
-    mark.dataset.marginHighlight = highlightId;
-    mark.className = active ? "margin-highlight active" : "margin-highlight";
+    if (kind === "card") {
+      mark.dataset.marginCard = id;
+      mark.className = "margin-located-card";
+    } else {
+      mark.dataset.marginHighlight = id;
+      mark.className = kind === "active" ? "margin-highlight active" : "margin-highlight";
+    }
     range.surroundContents(mark);
   }
 }
 
-function applyFallbackHighlight(root: HTMLElement, selector: HtmlSelector, highlightId: string, active: boolean) {
+function applyFallbackHighlight(root: HTMLElement, selector: HtmlSelector, id: string, kind: InlineMarkKind) {
   const blocks = [...root.querySelectorAll<HTMLElement>("[data-block-id]")];
   const startIndex = blocks.findIndex((block) => block.dataset.blockId === selector.startBlockId);
   const endIndex = blocks.findIndex((block) => block.dataset.blockId === selector.endBlockId);
@@ -73,11 +60,11 @@ function applyFallbackHighlight(root: HTMLElement, selector: HtmlSelector, highl
     const block = blocks[index];
     const start = index === startIndex ? selector.startOffset : 0;
     const end = index === endIndex ? selector.endOffset : (block.textContent?.length || 0);
-    wrapBlockSegment(block, start, end, highlightId, active);
+    wrapBlockSegment(block, start, end, id, kind);
   }
 }
 
-export function HtmlReader({ document: source, highlights, activeId, onActivate, onCreate, onCreateCard, locatedCard }: {
+export function HtmlReader({ document: source, highlights, activeId, onActivate, onCreate, onCreateCard, locatedCard, toolbarTarget }: {
   document: DocumentRecord;
   highlights: HighlightRecord[];
   activeId: string | null;
@@ -85,6 +72,7 @@ export function HtmlReader({ document: source, highlights, activeId, onActivate,
   onCreate: (text: string, selector: HighlightSelector) => Promise<HighlightRecord>;
   onCreateCard: (text: string, selector: HighlightSelector) => void;
   locatedCard: CardRecord | null;
+  toolbarTarget: HTMLDivElement | null;
 }) {
   const [html, setHtml] = useState("");
   const [fontSize, setFontSize] = useState(19);
@@ -98,48 +86,21 @@ export function HtmlReader({ document: source, highlights, activeId, onActivate,
 
   useEffect(() => { fetch(`/api/documents/${source.id}/content`).then((response) => response.text()).then(setHtml); }, [source.id]);
 
-  useEffect(() => {
-    const style = document.createElement("style");
-    style.dataset.marginHighlightStyles = "true";
-    style.textContent = "::highlight(saved-highlight){background:#f3d887;color:inherit}::highlight(active-highlight){background:#efaa78;color:inherit}::highlight(located-card){background:#c8ddd4;color:inherit;text-decoration:underline;text-decoration-color:#496c5a}";
-    document.head.append(style);
-    return () => style.remove();
-  }, []);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!html || !articleRef.current) return;
     const article = articleRef.current;
-    const registry = (CSS as unknown as { highlights?: Map<string, Highlight> }).highlights;
-    if (registry && typeof Highlight !== "undefined") {
-      const saved = new Highlight();
-      const active = new Highlight();
-      const card = new Highlight();
-      for (const item of highlights) {
-        if (item.selector.kind !== "html") continue;
-        const range = rangeForSelector(article, item.selector);
-        if (range) (item.id === activeId ? active : saved).add(range);
-      }
-      registry.set("saved-highlight", saved);
-      registry.set("active-highlight", active);
-      if (locatedCard?.selector.kind === "html") {
-        const range = rangeForSelector(article, locatedCard.selector);
-        if (range) card.add(range);
-      }
-      registry.set("located-card", card);
-      article.dataset.highlightMode = "css";
-      return () => { registry.delete("saved-highlight"); registry.delete("active-highlight"); registry.delete("located-card"); };
-    }
     try {
       clearFallbackMarks(article);
       for (const item of highlights) {
-        if (item.selector.kind === "html") applyFallbackHighlight(article, item.selector, item.id, item.id === activeId);
+        if (item.selector.kind === "html") applyFallbackHighlight(article, item.selector, item.id, item.id === activeId ? "active" : "saved");
       }
+      if (locatedCard?.selector.kind === "html") applyFallbackHighlight(article, locatedCard.selector, locatedCard.id, "card");
       article.dataset.highlightMode = "dom";
     } catch (error) {
       console.error("Could not render saved HTML highlights", error);
     }
     return () => clearFallbackMarks(article);
-  }, [html, highlights, activeId, locatedCard]);
+  });
 
   useEffect(() => {
     if (!html || !source.progress?.locator.blockId) return;
@@ -277,10 +238,7 @@ export function HtmlReader({ document: source, highlights, activeId, onActivate,
 
   return (
     <div className="html-reader" ref={scrollRef} onScroll={onScroll}>
-      <div className="reader-tools">
-        <span>Reader mode</span>
-        <div>{saving && <span className="auto-highlight-status">Highlighting…</span>}<button className="highlight-mode-control" disabled={!hasSelection || saving} title="Highlight selection (H)" onMouseDown={(event) => event.preventDefault()} onClick={() => void createHighlightFromSelection()}>⌁ Highlight</button><button className="card-selection-control" disabled={!hasSelection} title="Create card from selection (Shift+C)" onMouseDown={(event) => event.preventDefault()} onClick={createCardFromSelection}>＋ Card <kbd>⇧C</kbd></button><button aria-label="Decrease text size" onClick={() => setFontSize((size) => Math.max(15, size - 1))}>A−</button><button aria-label="Increase text size" onClick={() => setFontSize((size) => Math.min(26, size + 1))}>A+</button></div>
-      </div>
+      {toolbarTarget && createPortal(<div className="reader-tools">{saving && <span className="auto-highlight-status">Highlighting…</span>}<button className="highlight-mode-control" disabled={!hasSelection || saving} title="Highlight selection (H)" onMouseDown={(event) => event.preventDefault()} onClick={() => void createHighlightFromSelection()}><span aria-hidden="true">⌁</span><span className="reader-action-label"> Highlight</span></button><button className="card-selection-control" disabled={!hasSelection} title="Create card from selection (Shift+C)" onMouseDown={(event) => event.preventDefault()} onClick={createCardFromSelection}><span aria-hidden="true">＋</span><span className="reader-action-label"> Card</span><kbd>⇧C</kbd></button><button aria-label="Decrease text size" onClick={() => setFontSize((size) => Math.max(15, size - 1))}>A−</button><button aria-label="Increase text size" onClick={() => setFontSize((size) => Math.min(26, size + 1))}>A+</button></div>, toolbarTarget)}
       {!html ? <div className="reader-loading"><span className="spinner" /> Loading snapshot…</div> : (
         <article
           ref={articleRef}

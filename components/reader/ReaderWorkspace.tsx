@@ -30,6 +30,7 @@ export function ReaderWorkspace({ documentId, cardId }: { documentId: string; ca
   const [locatedCard, setLocatedCard] = useState<CardRecord | null>(null);
   const [cardNotice, setCardNotice] = useState(false);
   const [panelVisibility, setPanelVisibility] = useState<PanelVisibility>({ contents: true, highlights: true });
+  const [toolbarTarget, setToolbarTarget] = useState<HTMLDivElement | null>(null);
   const pdfScrollRef = useRef<((highlight: HighlightRecord) => void) | null>(null);
   const pdfPageScrollRef = useRef<((pageNumber: number) => void) | null>(null);
 
@@ -103,11 +104,18 @@ export function ReaderWorkspace({ documentId, cardId }: { documentId: string; ca
 
   return (
     <main className="reader-page">
-      <div className="reader-titlebar">
-        <Link href="/" className="back-link">← Library</Link>
-        <div><h1>{document.title}</h1><p>{document.author || document.siteName || document.type?.toUpperCase()}</p></div>
-        <a href={document.sourceUrl} target="_blank" rel="noreferrer">Original ↗</a>
-      </div>
+      <header className="reader-titlebar">
+        <Link href="/" className="reader-brand" aria-label="Margin library"><span className="brand-mark">M</span></Link>
+        <div className="reader-document-meta"><h1>{document.title}</h1><p>{document.author || document.siteName || document.type?.toUpperCase()}</p></div>
+        <a className="reader-original" href={document.sourceUrl} target="_blank" rel="noreferrer">Original ↗</a>
+        <div className="reader-titlebar-spacer" />
+        <nav className="reader-nav" aria-label="Primary navigation">
+          <Link href="/">Library</Link>
+          <Link href="/concepts">Concepts</Link>
+          <Link href="/cards">Cards</Link>
+        </nav>
+        <div className="reader-toolbar-slot" ref={setToolbarTarget} />
+      </header>
       {document.warnings.length > 0 && <details className="warning-bar"><summary>Snapshot has {document.warnings.length} warning{document.warnings.length === 1 ? "" : "s"}</summary><ul>{document.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></details>}
       <div className={`reader-grid${panelVisibility.contents ? "" : " contents-hidden"}${panelVisibility.highlights ? "" : " highlights-hidden"}`}>
         <aside className="outline-panel">
@@ -143,6 +151,7 @@ export function ReaderWorkspace({ documentId, cardId }: { documentId: string; ca
               onCreate={createHighlight}
               onCreateCard={(quotedText, selector) => setCardAnchor({ quotedText, selector })}
               locatedCard={locatedCard}
+              toolbarTarget={toolbarTarget}
             />
           ) : (
             <PdfReader
@@ -156,6 +165,7 @@ export function ReaderWorkspace({ documentId, cardId }: { documentId: string; ca
               onPageCount={setPdfPages}
               registerScroll={(callback) => { pdfScrollRef.current = callback; }}
               registerPageScroll={(callback) => { pdfPageScrollRef.current = callback; }}
+              toolbarTarget={toolbarTarget}
             />
           )}
         </section>

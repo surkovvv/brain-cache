@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   PdfHighlighter,
   PdfLoader,
@@ -36,7 +37,7 @@ function SavedHighlight({ activeId, onActivate }: { activeId: string | null; onA
       highlight={highlight}
       isScrolledTo={isScrolledTo || highlight.dbId === activeId}
       onClick={() => { if (!isCard) onActivate(highlight.dbId); }}
-      style={{ background: isCard ? "#c8ddd4" : highlight.dbId === activeId ? "#efaa78" : "#f3d887" }}
+      style={{ background: isCard ? "var(--highlight-card)" : highlight.dbId === activeId ? "var(--highlight-active)" : "var(--highlight-saved)" }}
     />
   );
 }
@@ -45,7 +46,7 @@ function toScaled(rect: PdfRect, pageNumber: number): Scaled {
   return { ...rect, pageNumber: rect.pageNumber || pageNumber };
 }
 
-export function PdfReader({ document: source, highlights, activeId, onActivate, onCreate, onCreateCard, locatedCard, onPageCount, registerScroll, registerPageScroll }: {
+export function PdfReader({ document: source, highlights, activeId, onActivate, onCreate, onCreateCard, locatedCard, onPageCount, registerScroll, registerPageScroll, toolbarTarget }: {
   document: DocumentRecord;
   highlights: HighlightRecord[];
   activeId: string | null;
@@ -56,6 +57,7 @@ export function PdfReader({ document: source, highlights, activeId, onActivate, 
   onPageCount: (count: number) => void;
   registerScroll: (callback: (highlight: HighlightRecord) => void) => void;
   registerPageScroll: (callback: (pageNumber: number) => void) => void;
+  toolbarTarget: HTMLDivElement | null;
 }) {
   const [scale, setScale] = useState<PdfScaleValue>("page-width");
   const [hasSelection, setHasSelection] = useState(false);
@@ -206,10 +208,7 @@ export function PdfReader({ document: source, highlights, activeId, onActivate, 
 
   return (
     <div className="pdf-reader-shell">
-      <div className="reader-tools pdf-tools">
-        <span>Faithful PDF</span>
-        <div>{saving && <span className="pdf-auto-highlight-status">Highlighting…</span>}<button className="highlight-mode-control" disabled={!hasSelection || saving} title="Highlight selection (H)" onMouseDown={(event) => event.preventDefault()} onClick={() => void createHighlightFromSelection()}>⌁ Highlight</button><button className="card-selection-control" disabled={!hasSelection} title="Create card from selection (Shift+C)" onMouseDown={(event) => event.preventDefault()} onClick={createCardFromSelection}>＋ Card <kbd>⇧C</kbd></button><button onClick={() => setScale(.9)}>−</button><button onClick={() => setScale("page-width")}>Fit</button><button onClick={() => setScale(1.35)}>+</button></div>
-      </div>
+      {toolbarTarget && createPortal(<div className="reader-tools pdf-tools">{saving && <span className="pdf-auto-highlight-status">Highlighting…</span>}<button className="highlight-mode-control" disabled={!hasSelection || saving} title="Highlight selection (H)" onMouseDown={(event) => event.preventDefault()} onClick={() => void createHighlightFromSelection()}><span aria-hidden="true">⌁</span><span className="reader-action-label"> Highlight</span></button><button className="card-selection-control" disabled={!hasSelection} title="Create card from selection (Shift+C)" onMouseDown={(event) => event.preventDefault()} onClick={createCardFromSelection}><span aria-hidden="true">＋</span><span className="reader-action-label"> Card</span><kbd>⇧C</kbd></button><button aria-label="Zoom out" onClick={() => setScale(.9)}>−</button><button onClick={() => setScale("page-width")}>Fit</button><button aria-label="Zoom in" onClick={() => setScale(1.35)}>+</button></div>, toolbarTarget)}
       <div className="pdf-reader-host">
         <PdfLoader
           document={`/api/documents/${source.id}/content`}
