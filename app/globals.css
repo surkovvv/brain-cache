@@ -23,6 +23,9 @@
   --accent: #a84f36;
   --accent-soft: #e9c9b9;
   --green: #496c5a;
+  --highlight-saved: #ead9a8;
+  --highlight-active: #e6b89d;
+  --highlight-card: #c8ddd4;
   --white: #fffdf8;
   --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --serif: Iowan Old Style, Charter, "Palatino Linotype", Georgia, serif;
@@ -102,13 +105,18 @@ button { color: inherit; }
 .empty-state p { margin: 0; }
 .empty-glyph { width: 68px; height: 82px; display: grid; place-items: center; border: 1px solid var(--line); font-family: var(--serif); font-size: 25px; transform: rotate(-3deg); }
 
-.reader-page { height: calc(100vh - 66px); display: flex; flex-direction: column; overflow: hidden; }
-.reader-titlebar { height: 72px; flex: 0 0 auto; padding: 0 24px; display: grid; grid-template-columns: 220px 1fr 220px; align-items: center; border-bottom: 1px solid var(--line); background: var(--white); }
-.reader-titlebar > div { min-width: 0; text-align: center; }
-.reader-titlebar h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--serif); font-size: 17px; margin: 0; }
-.reader-titlebar p { margin: 3px 0 0; color: var(--muted); font-size: 10px; }
-.reader-titlebar > a:last-child { justify-self: end; font-size: 11px; color: var(--muted); }
-.back-link { color: var(--muted); font-size: 11px; }
+body:has(> .reader-page) > .app-header { display: none; }
+.reader-page { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+.reader-titlebar { height: 66px; flex: 0 0 auto; padding: 0 34px; display: flex; align-items: center; gap: 18px; border-bottom: 1px solid var(--line); background: var(--paper); position: relative; z-index: 20; }
+.reader-brand { flex: 0 0 auto; }
+.reader-document-meta { min-width: 0; max-width: min(30vw, 380px); }
+.reader-titlebar h1 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--serif); font-size: 16px; line-height: 1.15; }
+.reader-titlebar p { margin: 3px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 9px; }
+.reader-original { flex: 0 0 auto; color: var(--muted); font-size: 10px; }
+.reader-original:hover, .reader-nav a:hover { color: var(--accent); }
+.reader-titlebar-spacer { min-width: 8px; flex: 1 1 auto; }
+.reader-nav { flex: 0 0 auto; display: flex; align-items: center; gap: 22px; color: var(--muted); font-size: 12px; }
+.reader-toolbar-slot { flex: 0 0 auto; padding-left: 18px; border-left: 1px solid var(--line); }
 .warning-bar { flex: 0 0 auto; padding: 7px 24px; background: #f4e9c6; color: #6a5218; font-size: 11px; }
 .warning-bar ul { margin: 8px 0; }
 .reader-grid { min-height: 0; flex: 1; display: grid; grid-template-columns: 220px minmax(420px, 1fr) 330px; }
@@ -145,13 +153,12 @@ button { color: inherit; }
 .highlight-list small { grid-column: 2; color: var(--muted); font-size: 9px; }
 
 .html-reader { height: 100%; overflow: auto; background: var(--white); scroll-behavior: smooth; }
-.reader-tools { height: 44px; padding: 0 18px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 8; background: color-mix(in srgb, var(--white) 93%, transparent); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
-.reader-tools div { display: flex; gap: 3px; }
+.reader-tools { display: flex; align-items: center; gap: 3px; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
 .reader-tools button { min-width: 29px; height: 27px; border: 1px solid var(--line); background: transparent; cursor: pointer; font-size: 10px; }
 .reader-tools button:hover { border-color: var(--ink); }
 .reader-tools button:disabled { opacity: .38; cursor: default; border-color: var(--line); }
 .reader-tools .highlight-mode-control { width: auto; padding: 0 9px; margin-right: 7px; }
-.reader-tools .highlight-mode-control.active { background: #f3d887; border-color: #d4ab45; color: #5b4305; }
+.reader-tools .highlight-mode-control.active { background: var(--highlight-saved); border-color: #c8a95c; color: #5b4305; }
 .reader-tools .card-selection-control { width: auto; padding: 0 9px; margin-right: 7px; border-color: #9db8aa; color: var(--green); }
 .reader-tools kbd { margin-left: 5px; padding: 1px 4px; border: 1px solid currentColor; border-radius: 3px; font-family: var(--sans); font-size: 8px; opacity: .7; }
 .article-content { max-width: 760px; margin: 0 auto; padding: 70px 70px 160px; font-family: var(--reader-serif); font-optical-sizing: auto; line-height: 1.72; }
@@ -170,18 +177,18 @@ button { color: inherit; }
 .article-content th, .article-content td { padding: 8px 10px; border: 1px solid var(--line); }
 .article-content a { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .article-content .missing-asset { display: block; padding: 22px; border: 1px dashed var(--line); color: var(--muted); font-family: var(--sans); font-size: 12px; text-align: center; }
-.article-content mark.margin-highlight { padding: 0; background: #f3d887; color: inherit; cursor: pointer; }
-.article-content mark.margin-highlight.active { background: #efaa78; }
+.article-content mark.margin-highlight { padding: .04em .02em; margin: 0 -.02em; background: var(--highlight-saved); color: inherit; cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.article-content mark.margin-highlight.active { background: var(--highlight-active); }
+.article-content mark.margin-located-card { padding: .04em .02em; margin: 0 -.02em; background: var(--highlight-card); color: inherit; text-decoration: underline; text-decoration-color: var(--green); text-underline-offset: .14em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .auto-highlight-status, .pdf-auto-highlight-status { color: var(--muted); font-size: 10px; font-style: italic; margin-right: 9px; }
 
 .pdf-reader-shell { height: 100%; display: flex; flex-direction: column; }
-.pdf-tools { position: relative; flex: 0 0 44px; }
 .pdf-reader-host { min-height: 0; flex: 1; position: relative; }
 .pdf-reader-host > div, .pdf-reader-host .PdfHighlighter { height: 100%; }
 .pdf-reader-host .PdfHighlighter { background: #d3cfc7; }
 .pdf-reader-host .page { box-shadow: 0 2px 12px rgba(35, 29, 21, .14); }
-.Highlight__part { background: #f3d887 !important; }
-.Highlight--scrolledTo .Highlight__part { background: #efaa78 !important; }
+.Highlight__part { background: var(--highlight-saved) !important; }
+.Highlight--scrolledTo .Highlight__part { background: var(--highlight-active) !important; }
 
 .highlight-editor { padding: 18px; }
 .editor-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; font-size: 9px; font-weight: 750; letter-spacing: .14em; color: var(--accent); }
@@ -265,11 +272,28 @@ button { color: inherit; }
 .not-found h1 { font-family: var(--serif); font-weight: 500; }
 
 @media (max-width: 1050px) {
+  .reader-titlebar { padding: 0 18px; gap: 13px; }
+  .reader-document-meta { max-width: 240px; }
+  .reader-nav { gap: 14px; }
+  .reader-toolbar-slot { padding-left: 13px; }
   .reader-grid { grid-template-columns: 170px minmax(390px, 1fr) 300px; }
   .reader-grid.contents-hidden { grid-template-columns: minmax(390px, 1fr) 300px; }
   .reader-grid.highlights-hidden { grid-template-columns: 170px minmax(390px, 1fr); }
   .reader-grid.contents-hidden.highlights-hidden { grid-template-columns: minmax(390px, 1fr); }
   .library-hero { gap: 45px; }
+}
+
+@media (max-width: 850px) {
+  .reader-nav { display: none; }
+  .reader-document-meta { max-width: none; }
+}
+
+@media (max-width: 640px) {
+  .reader-titlebar { padding: 0 12px; gap: 9px; }
+  .reader-titlebar p, .reader-original, .reader-tools kbd { display: none; }
+  .reader-toolbar-slot { padding-left: 9px; }
+  .reader-tools .highlight-mode-control, .reader-tools .card-selection-control { width: 29px; padding: 0; margin-right: 3px; }
+  .reader-action-label { display: none; }
 }
 
 @media (max-width: 720px) {
